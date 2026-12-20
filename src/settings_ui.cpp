@@ -4,12 +4,8 @@
 #include "tray_icon.h"
 #include "resource.h"
 #include <commctrl.h>
-#include <shlwapi.h>
 #include <dwmapi.h>
 #include <vector>
-
-#pragma comment(lib, "comctl32.lib")
-#pragma comment(lib, "dwmapi.lib")
 
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
@@ -217,7 +213,7 @@ static LRESULT CALLBACK SettingsWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPAR
     switch (msg) {
         case WM_CREATE: {
             apply_dark_mode(hWnd);
-            INITCOMMONCONTROLSEX icex = { sizeof(icex), ICC_STANDARD_CLASSES | ICC_LINK_CLASS };
+            INITCOMMONCONTROLSEX icex = { sizeof(icex), ICC_STANDARD_CLASSES };
             InitCommonControlsEx(&icex);
 
             // Clean, standard Segoe UI font (ClearType quality, natively scaled)

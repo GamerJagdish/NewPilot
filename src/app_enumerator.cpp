@@ -6,12 +6,13 @@
 std::vector<AppInfo> AppEnumerator::get_installed_apps() {
     std::vector<AppInfo> apps;
 
-    HRESULT hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    HRESULT hrInit = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    HRESULT hr;
     
     IShellFolder* pDesktopFolder = NULL;
     hr = SHGetDesktopFolder(&pDesktopFolder);
     if (FAILED(hr) || !pDesktopFolder) {
-        CoUninitialize();
+        if (SUCCEEDED(hrInit)) CoUninitialize();
         return apps;
     }
 
@@ -20,7 +21,7 @@ std::vector<AppInfo> AppEnumerator::get_installed_apps() {
     pDesktopFolder->Release();
 
     if (FAILED(hr) || !pidlAppsFolder) {
-        CoUninitialize();
+        if (SUCCEEDED(hrInit)) CoUninitialize();
         return apps;
     }
 
@@ -29,7 +30,7 @@ std::vector<AppInfo> AppEnumerator::get_installed_apps() {
     CoTaskMemFree(pidlAppsFolder);
 
     if (FAILED(hr) || !pAppsFolderItem) {
-        CoUninitialize();
+        if (SUCCEEDED(hrInit)) CoUninitialize();
         return apps;
     }
 
@@ -38,7 +39,7 @@ std::vector<AppInfo> AppEnumerator::get_installed_apps() {
     pAppsFolderItem->Release();
 
     if (FAILED(hr) || !pEnum) {
-        CoUninitialize();
+        if (SUCCEEDED(hrInit)) CoUninitialize();
         return apps;
     }
 
@@ -67,7 +68,7 @@ std::vector<AppInfo> AppEnumerator::get_installed_apps() {
         pItem->Release();
     }
     pEnum->Release();
-    CoUninitialize();
+    if (SUCCEEDED(hrInit)) CoUninitialize();
 
     std::sort(apps.begin(), apps.end(), [](const AppInfo& a, const AppInfo& b) {
         return _wcsicmp(a.display_name.c_str(), b.display_name.c_str()) < 0;

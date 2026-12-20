@@ -35,6 +35,4 @@ target_link_libraries(NewPilotSetup PRIVATE
     shell32
     advapi32
     user32
-    ole32
-    comctl32
 )

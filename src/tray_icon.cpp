@@ -391,7 +391,7 @@ int TrayApplication::run(HINSTANCE hInstance) {
     add_tray_icon_or_retry(g_hTrayWnd);
 
     MSG msg;
-    while (GetMessageW(&msg, NULL, 0, 0)) {
+    while (GetMessageW(&msg, NULL, 0, 0) > 0) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }

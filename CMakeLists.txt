@@ -31,7 +31,6 @@ endif()
 
 target_link_libraries(NewPilot PRIVATE
     comctl32
-    shlwapi
     ole32
     shell32
     user32

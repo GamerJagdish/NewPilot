@@ -6,12 +6,6 @@
 #include <vector>
 #include "resource.h"
 
-#pragma comment(lib, "crypt32.lib")
-#pragma comment(lib, "shell32.lib")
-#pragma comment(lib, "advapi32.lib")
-#pragma comment(lib, "user32.lib")
-#pragma comment(lib, "ole32.lib")
-
 static bool ExtractResource(int resId, std::vector<BYTE>& outBuffer) {
     HRSRC hRes = FindResourceW(NULL, MAKEINTRESOURCEW(resId), MAKEINTRESOURCEW((ULONG_PTR)RT_RCDATA));
     if (!hRes) return false;

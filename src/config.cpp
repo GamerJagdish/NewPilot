@@ -1,20 +1,7 @@
 #include "config.h"
 #include <shlobj.h>
-#include <fstream>
 #include <sstream>
 #include <vector>
-
-static std::wstring expand_env(const std::wstring& input) {
-    if (input.empty()) return L"";
-    DWORD size = ExpandEnvironmentStringsW(input.c_str(), NULL, 0);
-    if (size == 0) return input;
-    std::wstring result(size, L'\0');
-    ExpandEnvironmentStringsW(input.c_str(), &result[0], size);
-    if (!result.empty() && result.back() == L'\0') {
-        result.pop_back();
-    }
-    return result;
-}
 
 std::wstring AppConfig::get_config_dir() {
     wchar_t path[MAX_PATH];
