@@ -58,10 +58,28 @@ static void ImportCertificate(const std::vector<BYTE>& certData) {
         }
     };
 
+    // MSIX sideloading only needs the signing cert in LocalMachine\TrustedPeople
+    // (CurrentUser stores are not enough). Never add it to Root: that would make
+    // every program signed with this key trusted machine-wide.
     addToStore(CERT_SYSTEM_STORE_LOCAL_MACHINE, L"TrustedPeople");
-    addToStore(CERT_SYSTEM_STORE_LOCAL_MACHINE, L"Root");
-    addToStore(CERT_SYSTEM_STORE_CURRENT_USER, L"TrustedPeople");
-    addToStore(CERT_SYSTEM_STORE_CURRENT_USER, L"Root");
+
+    // Older NewPilot installers also put this cert into LocalMachine\Root.
+    // Remove that copy (only this exact certificate) if it is there.
+    PCCERT_CONTEXT ourCert = CertCreateCertificateContext(
+        X509_ASN_ENCODING, certData.data(), static_cast<DWORD>(certData.size()));
+    if (ourCert) {
+        HCERTSTORE hRoot = CertOpenStore(CERT_STORE_PROV_SYSTEM_W, 0, NULL,
+                                         CERT_SYSTEM_STORE_LOCAL_MACHINE, L"Root");
+        if (hRoot) {
+            PCCERT_CONTEXT found = CertFindCertificateInStore(
+                hRoot, X509_ASN_ENCODING, 0, CERT_FIND_EXISTING, ourCert, NULL);
+            if (found) {
+                CertDeleteCertificateFromStore(found); // also frees 'found'
+            }
+            CertCloseStore(hRoot, 0);
+        }
+        CertFreeCertificateContext(ourCert);
+    }
 }
 
 static void TerminateRunningNewPilot() {

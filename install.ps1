@@ -101,14 +101,14 @@ $targetVersion = Get-PackageVersionFromMsix -path $msixPath
 if ($cerPath -and (Test-Path $cerPath)) {
     Write-Host "`n[1/3] Trusting Security Certificate..." -ForegroundColor Cyan
     
-    Import-Certificate -FilePath $cerPath -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
-    Import-Certificate -FilePath $cerPath -CertStoreLocation Cert:\CurrentUser\TrustedPeople | Out-Null
-
+    # MSIX only needs the cert in LocalMachine\TrustedPeople. Never add it to Root.
     if ($isAdmin) {
-        Import-Certificate -FilePath $cerPath -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
-        Import-Certificate -FilePath $cerPath -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
-        Write-Host "Certificate trusted in LocalMachine stores." -ForegroundColor Green
+        $imported = Import-Certificate -FilePath $cerPath -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+        # Remove the copy older NewPilot installers put into the Root store (this exact cert only)
+        Get-ChildItem Cert:\LocalMachine\Root | Where-Object { $_.Thumbprint -eq $imported.Thumbprint } | Remove-Item -ErrorAction SilentlyContinue
+        Write-Host "Certificate trusted in LocalMachine\TrustedPeople." -ForegroundColor Green
     } else {
+        Import-Certificate -FilePath $cerPath -CertStoreLocation Cert:\CurrentUser\TrustedPeople | Out-Null
         Write-Host "Certificate trusted in CurrentUser stores." -ForegroundColor Green
     }
 }
