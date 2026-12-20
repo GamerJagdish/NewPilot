@@ -309,16 +309,30 @@ static void add_tray_icon_or_retry(HWND hWnd) {
 
 // Opens Settings as its own process instead of inside the tray, so the tray doesn't
 // keep the Settings window (and the installed-apps list it loads) in memory afterwards.
+// Started with CreateProcess rather than ShellExecute, which would load the Windows
+// shell's DLLs into the tray and keep them there.
 static void open_settings_window() {
     if (SettingsUI::focus_existing_window()) return;
+    std::wstring exe, cmd;
     std::wstring pfn = TrayApplication::get_package_family_name();
     if (!pfn.empty()) {
-        std::wstring args = L"shell:AppsFolder\\" + pfn + L"!Settings";
-        ShellExecuteW(NULL, L"open", L"explorer.exe", args.c_str(), NULL, SW_SHOWNORMAL);
+        wchar_t win_dir[MAX_PATH];
+        if (!GetWindowsDirectoryW(win_dir, MAX_PATH)) return;
+        exe = std::wstring(win_dir) + L"\\explorer.exe";
+        cmd = L"\"" + exe + L"\" shell:AppsFolder\\" + pfn + L"!Settings";
     } else {
         wchar_t exe_path[MAX_PATH];
         GetModuleFileNameW(NULL, exe_path, MAX_PATH);
-        ShellExecuteW(NULL, L"open", exe_path, L"--settings", NULL, SW_SHOWNORMAL);
+        exe = exe_path;
+        cmd = L"\"" + exe + L"\" --settings";
+    }
+    STARTUPINFOW si = { sizeof(si) };
+    PROCESS_INFORMATION pi = {};
+    std::vector<wchar_t> cmd_buf(cmd.begin(), cmd.end());
+    cmd_buf.push_back(L'\0');
+    if (CreateProcessW(exe.c_str(), cmd_buf.data(), NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
     }
 }
 
@@ -371,6 +385,7 @@ static LRESULT CALLBACK TrayWndProc(HWND hWnd, UINT message, WPARAM wParam, LPAR
             } else if (LOWORD(lParam) == NIN_SELECT || LOWORD(lParam) == NIN_KEYSELECT) {
                 // Left click (or Enter / Space on the icon) opens Settings
                 open_settings_window();
+                trim_memory();
             }
             break;
 
