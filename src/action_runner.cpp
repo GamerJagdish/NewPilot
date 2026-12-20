@@ -141,8 +141,12 @@ bool ActionRunner::launch_shell_app(const std::wstring& aumid) {
 
     // Fallback via shell:AppsFolder
     std::wstring shell_path = L"shell:AppsFolder\\" + aumid;
-    HINSTANCE hInst = ShellExecuteW(NULL, L"open", shell_path.c_str(), NULL, NULL, SW_SHOWNORMAL);
-    return ((INT_PTR)hInst > 32);
+    SHELLEXECUTEINFOW sei = { sizeof(sei) };
+    sei.fMask = SEE_MASK_NOASYNC; // key-press mode exits right after this call
+    sei.lpVerb = L"open";
+    sei.lpFile = shell_path.c_str();
+    sei.nShow = SW_SHOWNORMAL;
+    return ShellExecuteExW(&sei) == TRUE;
 }
 
 bool ActionRunner::launch_file(const KeyAction& action) {
@@ -162,7 +166,7 @@ bool ActionRunner::launch_file(const KeyAction& action) {
     }
 
     SHELLEXECUTEINFOW sei = { sizeof(sei) };
-    sei.fMask = SEE_MASK_DEFAULT;
+    sei.fMask = SEE_MASK_NOASYNC; // key-press mode exits right after this call
     sei.hwnd = NULL;
     sei.lpVerb = L"open";
     sei.lpFile = expanded_path.c_str();
