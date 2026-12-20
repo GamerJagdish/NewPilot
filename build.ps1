@@ -44,6 +44,8 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 Copy-Item $exePath -Destination (Join-Path $stagingDir "NewPilot.exe")
 Copy-Item (Join-Path $rootDir "packaging\resources\Images") -Destination (Join-Path $stagingDir "Images") -Recurse
+# StoreLogo300.png is a Store listing image, not referenced by AppxManifest.xml; keep it out of the package
+Remove-Item (Join-Path $stagingDir "Images\StoreLogo300.png") -ErrorAction SilentlyContinue
 
 # Find SDK tools dynamically
 function Find-SdkTool([string]$toolName) {
@@ -80,7 +82,8 @@ $storeManifest = $storeManifest -replace '<PublisherDisplayName>GamerJagdish</Pu
 
 Set-Content -Path (Join-Path $stagingDir "AppxManifest.xml") -Value $storeManifest -Encoding UTF8
 
-$priConfig = Join-Path $stagingDir "priconfig.xml"
+# makepri's config is a build input; keep it outside the staging folder so it isn't packed into the MSIX
+$priConfig = Join-Path $rootDir "build\priconfig.xml"
 $priOut = Join-Path $stagingDir "resources.pri"
 & $makepri createconfig /cf $priConfig /dq en-US /pv 10.0.0 /o | Out-Null
 Assert-ExitCode "makepri createconfig"
