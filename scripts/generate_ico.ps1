@@ -1,5 +1,5 @@
 Add-Type -AssemblyName System.Drawing
-$dir = "d:\code\NewPilot\packaging\resources"
+$dir = Join-Path (Split-Path $PSScriptRoot -Parent) "packaging\resources"
 if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
 $icoPath = Join-Path $dir "app.ico"
 

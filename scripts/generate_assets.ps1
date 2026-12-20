@@ -1,5 +1,5 @@
 Add-Type -AssemblyName System.Drawing
-$dir = "d:\code\NewPilot\packaging\resources\Images"
+$dir = Join-Path (Split-Path $PSScriptRoot -Parent) "packaging\resources\Images"
 if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
 
 function Make-Logo($name, $w, $h) {
