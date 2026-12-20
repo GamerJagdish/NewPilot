@@ -292,39 +292,33 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
     // the app's data (config.json lives in the package's LocalCache) and never
     // leaves the user without NewPilot if something fails. Only when Windows
     // refuses the update (e.g. same version number with different contents) do we
-    // fall back to remove + add, carrying config.json across.
+    // fall back to remove + add, carrying config.json across via a backup file.
     std::wstring installScript =
         LR"PS($ErrorActionPreference = 'Stop'
 Stop-Process -Name NewPilot -Force -ErrorAction SilentlyContinue
 $msix = $env:NEWPILOT_MSIX_PATH
+$backupFile = Join-Path $env:LOCALAPPDATA 'NewPilot-settings-backup.json'
 try {
     Add-AppxPackage -Path $msix -ForceApplicationShutdown -ForceUpdateFromAnyVersion
 } catch {
     $existing = Get-AppxPackage -Name 'NewPilot'
     if (-not $existing) { throw }
-    $cfgDir = Join-Path $env:LOCALAPPDATA ('Packages\' + $existing.PackageFamilyName + '\LocalCache\Local\NewPilot')
-    $cfgFile = Join-Path $cfgDir 'config.json'
-    $backup = $null
-    if (Test-Path -LiteralPath $cfgFile) { $backup = [System.IO.File]::ReadAllBytes($cfgFile) }
+    # Back up config.json outside the package (removing the package deletes its data,
+    # and the app only reads its own LocalCache copy) before reinstalling.
+    $cfgFile = Join-Path $env:LOCALAPPDATA ('Packages\' + $existing.PackageFamilyName + '\LocalCache\Local\NewPilot\config.json')
+    if (Test-Path -LiteralPath $cfgFile) { Copy-Item -LiteralPath $cfgFile -Destination $backupFile -Force }
     Remove-AppxPackage -Package $existing.PackageFullName
-    try {
-        Add-AppxPackage -Path $msix -ForceApplicationShutdown
-        if ($backup) {
-            New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
-            [System.IO.File]::WriteAllBytes($cfgFile, $backup)
-        }
-    } catch {
-        # Keep the settings where the next successful install will find them
-        if ($backup) {
-            $fallbackDir = Join-Path $env:LOCALAPPDATA 'NewPilot'
-            $fallbackFile = Join-Path $fallbackDir 'config.json'
-            if (-not (Test-Path -LiteralPath $fallbackFile)) {
-                New-Item -ItemType Directory -Force -Path $fallbackDir | Out-Null
-                [System.IO.File]::WriteAllBytes($fallbackFile, $backup)
-            }
-        }
-        throw
+    Add-AppxPackage -Path $msix -ForceApplicationShutdown
+}
+# Restore settings saved by a previous remove + reinstall (also if that one failed halfway)
+$pkg = Get-AppxPackage -Name 'NewPilot'
+if ($pkg -and (Test-Path -LiteralPath $backupFile)) {
+    $cfgDir = Join-Path $env:LOCALAPPDATA ('Packages\' + $pkg.PackageFamilyName + '\LocalCache\Local\NewPilot')
+    if (-not (Test-Path -LiteralPath (Join-Path $cfgDir 'config.json'))) {
+        New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
+        Copy-Item -LiteralPath $backupFile -Destination (Join-Path $cfgDir 'config.json')
     }
+    Remove-Item -LiteralPath $backupFile -Force
 }
 )PS"
         L"$pkg = Get-AppxPackage -Name 'NewPilot'\n"

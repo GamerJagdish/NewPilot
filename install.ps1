@@ -155,34 +155,28 @@ if ($existingPkg) {
 # NewPilot if something fails. Only if Windows refuses the update (e.g. same version
 # number with different contents) do we remove + reinstall, carrying config.json over.
 Write-Host "`n[3/3] Installing NewPilot v$targetVersion..." -ForegroundColor Cyan
+$backupFile = Join-Path $env:LOCALAPPDATA "NewPilot-settings-backup.json"
 try {
     Add-AppxPackage -Path $msixPath -ForceApplicationShutdown -ForceUpdateFromAnyVersion
 } catch {
     if (-not $existingPkg) { throw }
     Write-Host "In-place update was refused ($($_.Exception.Message.Split([Environment]::NewLine)[0])). Reinstalling..." -ForegroundColor Yellow
-    $cfgDir = Join-Path $env:LOCALAPPDATA ("Packages\" + $existingPkg.PackageFamilyName + "\LocalCache\Local\NewPilot")
-    $cfgFile = Join-Path $cfgDir "config.json"
-    $backup = $null
-    if (Test-Path -LiteralPath $cfgFile) { $backup = [System.IO.File]::ReadAllBytes($cfgFile) }
+    # Back up config.json outside the package (removing the package deletes its data,
+    # and the app only reads its own LocalCache copy) before reinstalling.
+    $cfgFile = Join-Path $env:LOCALAPPDATA ("Packages\" + $existingPkg.PackageFamilyName + "\LocalCache\Local\NewPilot\config.json")
+    if (Test-Path -LiteralPath $cfgFile) { Copy-Item -LiteralPath $cfgFile -Destination $backupFile -Force }
     $existingPkg | Remove-AppxPackage
-    try {
-        Add-AppxPackage -Path $msixPath -ForceApplicationShutdown
-        if ($backup) {
-            New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
-            [System.IO.File]::WriteAllBytes($cfgFile, $backup)
-        }
-    } catch {
-        # Keep the settings where the next successful install will find them
-        if ($backup) {
-            $fallbackDir = Join-Path $env:LOCALAPPDATA "NewPilot"
-            $fallbackFile = Join-Path $fallbackDir "config.json"
-            if (-not (Test-Path -LiteralPath $fallbackFile)) {
-                New-Item -ItemType Directory -Force -Path $fallbackDir | Out-Null
-                [System.IO.File]::WriteAllBytes($fallbackFile, $backup)
-            }
-        }
-        throw
+    Add-AppxPackage -Path $msixPath -ForceApplicationShutdown
+}
+# Restore settings saved by a previous remove + reinstall (also if that one failed halfway)
+$installedPkg = Get-AppxPackage -Name "NewPilot"
+if ($installedPkg -and (Test-Path -LiteralPath $backupFile)) {
+    $cfgDir = Join-Path $env:LOCALAPPDATA ("Packages\" + $installedPkg.PackageFamilyName + "\LocalCache\Local\NewPilot")
+    if (-not (Test-Path -LiteralPath (Join-Path $cfgDir "config.json"))) {
+        New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
+        Copy-Item -LiteralPath $backupFile -Destination (Join-Path $cfgDir "config.json")
     }
+    Remove-Item -LiteralPath $backupFile -Force
 }
 Write-Host "NewPilot v$targetVersion installed successfully!" -ForegroundColor Green
 
