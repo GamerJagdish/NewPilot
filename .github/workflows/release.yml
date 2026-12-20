@@ -53,7 +53,8 @@ jobs:
             [System.Array]::Clear($certBytes, 0, $certBytes.Length)
             Write-Host "Developer signing certificate successfully imported (Thumbprint: $($cert.Thumbprint))."
           } else {
-            Write-Host "DEV_CERT_BASE64 secret not found. A fallback self-signed certificate will be generated."
+            # A freshly generated cert would not match the one users already trust
+            throw "DEV_CERT_BASE64 secret not found. Releases must be signed with the existing developer certificate."
           }
 
       - name: Build NewPilot & Packages
@@ -169,7 +170,8 @@ jobs:
           Write-Host "Changelog generated successfully."
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v3
+        # Pinned to a commit: the signing key is on this runner when it runs
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || steps.pkg_version.outputs.version_tag }}
