@@ -334,7 +334,8 @@ static LRESULT CALLBACK TrayWndProc(HWND hWnd, UINT message, WPARAM wParam, LPAR
                 } else if (cmd == IDM_EXIT) {
                     DestroyWindow(hWnd);
                 }
-            } else if (LOWORD(lParam) == WM_LBUTTONDBLCLK || LOWORD(lParam) == NIN_KEYSELECT) {
+            } else if (LOWORD(lParam) == NIN_SELECT || LOWORD(lParam) == NIN_KEYSELECT) {
+                // Left click (or Enter / Space on the icon) opens Settings
                 SettingsUI::show(GetModuleHandle(NULL));
             }
             break;
