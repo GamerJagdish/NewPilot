@@ -396,6 +396,7 @@ void SettingsUI::show(HINSTANCE hInstance) {
     WNDCLASSEXW wcex = { sizeof(wcex) };
     wcex.lpfnWndProc = SettingsWndProc;
     wcex.hInstance = hInstance;
+    wcex.hCursor = LoadCursor(NULL, IDC_ARROW);
     wcex.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     wcex.lpszClassName = L"NewPilotSettingsClass";
     wcex.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(IDI_APP_ICON));
