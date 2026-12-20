@@ -81,65 +81,41 @@ jobs:
 
       - name: Generate Release Notes
         shell: powershell
+        env:
+          TAG_NAME: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || steps.pkg_version.outputs.version_tag }}
         run: |
-          $tag = "${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || steps.pkg_version.outputs.version_tag }}"
+          $tag = $env:TAG_NAME
           $prevTag = (git tag -l --sort=-v:refname "v*" | Where-Object { $_ -ne $tag } | Select-Object -First 1)
           $range = if ($prevTag) { "$prevTag..HEAD" } else { "HEAD" }
 
           $logOutput = @(git log $range --pretty=format:"%h|%an|%ae|%s")
 
-          $commits = @()
-          foreach ($line in $logOutput) {
-              if (-not $line) { continue }
-              $parts = $line.Split('|', 4)
-              if ($parts.Length -lt 4) { continue }
-              $hash = $parts[0]
-              $authorName = $parts[1]
-              $email = $parts[2]
-              $msg = $parts[3]
-
-              $username = $null
-              if ($email -match '^[0-9]+\+([^@]+)@users\.noreply\.github\.com$') {
-                  $username = $matches[1]
-              } elseif ($authorName -eq "ImgBotApp" -or $email -like "*imgbot*") {
-                  $username = "imgbot[bot]"
-              } elseif ($authorName -match '^[a-zA-Z0-9_-]+$') {
-                  $username = $authorName
-              } else {
-                  $username = "GamerJagdish"
-              }
-
-              $commits += "* $msg by @$username in https://github.com/GamerJagdish/NewPilot/commit/$hash"
+          # Only @-mention when the GitHub username is known (noreply email or a bot);
+          # otherwise show the plain author name so nobody unrelated gets pinged.
+          function Get-Author([string]$name, [string]$email) {
+              if ($email -match '^(?:[0-9]+\+)?([^@]+)@users\.noreply\.github\.com$') { return "@" + $matches[1] }
+              if ($name -eq "ImgBotApp" -or $email -like "*imgbot*") { return "@imgbot[bot]" }
+              return $name
           }
 
+          $commits = @()
           $newContributors = [System.Collections.Generic.Dictionary[string, string]]::new()
+          # Oldest first, so each new contributor is credited with their first commit
           for ($i = $logOutput.Count - 1; $i -ge 0; $i--) {
-              $line = $logOutput[$i]
-              if (-not $line) { continue }
-              $parts = $line.Split('|', 4)
+              $parts = $logOutput[$i].Split('|', 4)
               if ($parts.Length -lt 4) { continue }
-              $hash = $parts[0]
-              $authorName = $parts[1]
-              $email = $parts[2]
+              $hash, $authorName, $email, $msg = $parts
+              $author = Get-Author $authorName $email
 
-              $username = $null
-              if ($email -match '^[0-9]+\+([^@]+)@users\.noreply\.github\.com$') {
-                  $username = $matches[1]
-              } elseif ($authorName -eq "ImgBotApp" -or $email -like "*imgbot*") {
-                  $username = "imgbot[bot]"
-              } elseif ($authorName -match '^[a-zA-Z0-9_-]+$') {
-                  $username = $authorName
-              } else {
-                  $username = "GamerJagdish"
-              }
+              $commits = @("* $msg by $author in https://github.com/GamerJagdish/NewPilot/commit/$hash") + $commits
 
-              if (-not $newContributors.ContainsKey($username)) {
+              if (-not $newContributors.ContainsKey($author)) {
                   $priorCommits = 0
                   if ($prevTag) {
-                      $priorCommits = [int](git log "$prevTag" --author="$email" --oneline | Measure-Object -Line).Lines
+                      $priorCommits = [int](git log "$prevTag" --fixed-strings --author="$email" --oneline | Measure-Object -Line).Lines
                   }
                   if ($priorCommits -eq 0) {
-                      $newContributors[$username] = $hash
+                      $newContributors[$author] = $hash
                   }
               }
           }
@@ -151,7 +127,7 @@ jobs:
               $changelog += ""
               $changelog += "## New Contributors"
               foreach ($kvp in $newContributors.GetEnumerator()) {
-                  $changelog += "* @$($kvp.Key) made their first contribution in https://github.com/GamerJagdish/NewPilot/commit/$($kvp.Value)"
+                  $changelog += "* $($kvp.Key) made their first contribution in https://github.com/GamerJagdish/NewPilot/commit/$($kvp.Value)"
               }
           }
 
