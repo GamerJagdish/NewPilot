@@ -114,16 +114,14 @@ if ($cerPath -and (Test-Path $cerPath)) {
 }
 
 # -------------------------------------------------------------
-# 4. Stop Running Instances & Detect / Remove Old Package
+# 4. Stop Running Instances & Detect Old Package
 # -------------------------------------------------------------
 Write-Host "`n[2/3] Checking previous installation..." -ForegroundColor Cyan
 Stop-Process -Name NewPilot -Force -ErrorAction SilentlyContinue
 
 $existingPkg = Get-AppxPackage -Name "NewPilot"
 if ($existingPkg) {
-    Write-Host "Found installed package: v$($existingPkg.Version)" -ForegroundColor Yellow
-    $existingPkg | Remove-AppxPackage -ErrorAction SilentlyContinue
-    Write-Host "Previous package (v$($existingPkg.Version)) uninstalled." -ForegroundColor Green
+    Write-Host "Found installed package: v$($existingPkg.Version) (will be updated in place, settings kept)" -ForegroundColor Yellow
 } else {
     Write-Host "No previous installation detected." -ForegroundColor Green
 }
@@ -131,8 +129,40 @@ if ($existingPkg) {
 # -------------------------------------------------------------
 # 5. Install NewPilot MSIX Package
 # -------------------------------------------------------------
+# Installing over the existing package is an in-place update: it keeps the app's
+# data (config.json lives in the package's LocalCache) and never leaves you without
+# NewPilot if something fails. Only if Windows refuses the update (e.g. same version
+# number with different contents) do we remove + reinstall, carrying config.json over.
 Write-Host "`n[3/3] Installing NewPilot v$targetVersion..." -ForegroundColor Cyan
-Add-AppxPackage -Path $msixPath -ForceApplicationShutdown
+try {
+    Add-AppxPackage -Path $msixPath -ForceApplicationShutdown -ForceUpdateFromAnyVersion
+} catch {
+    if (-not $existingPkg) { throw }
+    Write-Host "In-place update was refused ($($_.Exception.Message.Split([Environment]::NewLine)[0])). Reinstalling..." -ForegroundColor Yellow
+    $cfgDir = Join-Path $env:LOCALAPPDATA ("Packages\" + $existingPkg.PackageFamilyName + "\LocalCache\Local\NewPilot")
+    $cfgFile = Join-Path $cfgDir "config.json"
+    $backup = $null
+    if (Test-Path -LiteralPath $cfgFile) { $backup = [System.IO.File]::ReadAllBytes($cfgFile) }
+    $existingPkg | Remove-AppxPackage
+    try {
+        Add-AppxPackage -Path $msixPath -ForceApplicationShutdown
+        if ($backup) {
+            New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
+            [System.IO.File]::WriteAllBytes($cfgFile, $backup)
+        }
+    } catch {
+        # Keep the settings where the next successful install will find them
+        if ($backup) {
+            $fallbackDir = Join-Path $env:LOCALAPPDATA "NewPilot"
+            $fallbackFile = Join-Path $fallbackDir "config.json"
+            if (-not (Test-Path -LiteralPath $fallbackFile)) {
+                New-Item -ItemType Directory -Force -Path $fallbackDir | Out-Null
+                [System.IO.File]::WriteAllBytes($fallbackFile, $backup)
+            }
+        }
+        throw
+    }
+}
 Write-Host "NewPilot v$targetVersion installed successfully!" -ForegroundColor Green
 
 Write-Host "`n=======================================================" -ForegroundColor Green

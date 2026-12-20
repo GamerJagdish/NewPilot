@@ -226,14 +226,46 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
     // containing quotes (e.g. a user folder like C:\Users\D'Souza) work.
     SetEnvironmentVariableW(L"NEWPILOT_MSIX_PATH", msixFile.c_str());
 
+    //
+    // Install as an in-place update: Add-AppxPackage over an existing install keeps
+    // the app's data (config.json lives in the package's LocalCache) and never
+    // leaves the user without NewPilot if something fails. Only when Windows
+    // refuses the update (e.g. same version number with different contents) do we
+    // fall back to remove + add, carrying config.json across.
     std::wstring installScript =
-        L"$ErrorActionPreference = 'Stop'\n"
-        L"Stop-Process -Name NewPilot -Force -ErrorAction SilentlyContinue\n"
-        L"$existing = Get-AppxPackage -Name 'NewPilot'\n"
-        L"if ($existing) {\n"
-        L"    Remove-AppxPackage -Package $existing.PackageFullName -ErrorAction SilentlyContinue\n"
-        L"}\n"
-        L"Add-AppxPackage -Path $env:NEWPILOT_MSIX_PATH -ForceApplicationShutdown\n"
+        LR"PS($ErrorActionPreference = 'Stop'
+Stop-Process -Name NewPilot -Force -ErrorAction SilentlyContinue
+$msix = $env:NEWPILOT_MSIX_PATH
+try {
+    Add-AppxPackage -Path $msix -ForceApplicationShutdown -ForceUpdateFromAnyVersion
+} catch {
+    $existing = Get-AppxPackage -Name 'NewPilot'
+    if (-not $existing) { throw }
+    $cfgDir = Join-Path $env:LOCALAPPDATA ('Packages\' + $existing.PackageFamilyName + '\LocalCache\Local\NewPilot')
+    $cfgFile = Join-Path $cfgDir 'config.json'
+    $backup = $null
+    if (Test-Path -LiteralPath $cfgFile) { $backup = [System.IO.File]::ReadAllBytes($cfgFile) }
+    Remove-AppxPackage -Package $existing.PackageFullName
+    try {
+        Add-AppxPackage -Path $msix -ForceApplicationShutdown
+        if ($backup) {
+            New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
+            [System.IO.File]::WriteAllBytes($cfgFile, $backup)
+        }
+    } catch {
+        # Keep the settings where the next successful install will find them
+        if ($backup) {
+            $fallbackDir = Join-Path $env:LOCALAPPDATA 'NewPilot'
+            $fallbackFile = Join-Path $fallbackDir 'config.json'
+            if (-not (Test-Path -LiteralPath $fallbackFile)) {
+                New-Item -ItemType Directory -Force -Path $fallbackDir | Out-Null
+                [System.IO.File]::WriteAllBytes($fallbackFile, $backup)
+            }
+        }
+        throw
+    }
+}
+)PS"
         L"$pkg = Get-AppxPackage -Name 'NewPilot'\n"
         L"if ($pkg) {\n"
         L"    $aumid = 'shell:AppsFolder\\' + $pkg.PackageFamilyName + '!Settings'\n"
