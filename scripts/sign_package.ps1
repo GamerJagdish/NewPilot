@@ -13,6 +13,6 @@ $cerPath = "d:\code\NewPilot\build\out\NewPilotDevCert.cer"
 Export-Certificate -Cert $cert -FilePath $cerPath -Force | Out-Null
 
 Write-Host "Signing $msixPath with thumbprint $($cert.Thumbprint)..."
-& $signtool sign /fd SHA256 /sha1 $cert.Thumbprint $msixPath
+& $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /sha1 $cert.Thumbprint $msixPath
 
 Write-Host "Signing completed successfully!"

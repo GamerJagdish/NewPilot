@@ -55,6 +55,9 @@ $makeappx = Find-SdkTool "makeappx.exe"
 $signtool = Find-SdkTool "signtool.exe"
 $makepri = Find-SdkTool "makepri.exe"
 
+# RFC 3161 timestamp server: keeps signatures valid after the signing cert expires
+$timestampUrl = "http://timestamp.digicert.com"
+
 # -------------------------------------------------------------
 # 1. BUILD MICROSOFT STORE PACKAGE (Unsigned for Partner Center)
 # -------------------------------------------------------------
@@ -123,7 +126,7 @@ if (-not $env:CI -and -not $env:GITHUB_ACTIONS) {
 }
 
 Write-Host "`n=== Signing Local Sideload Package ===" -ForegroundColor Cyan
-& $signtool sign /fd SHA256 /sha1 $cert.Thumbprint $msixPath
+& $signtool sign /fd SHA256 /tr $timestampUrl /td SHA256 /sha1 $cert.Thumbprint $msixPath
 if ($LASTEXITCODE -ne 0) {
     throw "Signtool failed to sign MSIX package."
 }
@@ -143,7 +146,7 @@ $setupSizeKB = 0
 if (Test-Path $setupExePath) {
     Copy-Item $setupExePath -Destination $outSetupExePath -Force
     # Sign NewPilot-Setup.exe with developer certificate
-    & $signtool sign /fd SHA256 /sha1 $cert.Thumbprint $outSetupExePath
+    & $signtool sign /fd SHA256 /tr $timestampUrl /td SHA256 /sha1 $cert.Thumbprint $outSetupExePath
     if ($LASTEXITCODE -ne 0) {
         throw "Signtool failed to sign NewPilot-Setup.exe"
     }
