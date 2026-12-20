@@ -10,7 +10,10 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>
-        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+        <!-- Runs as the signed-in user so the package is installed for them.
+             Only the certificate step is elevated (the installer relaunches
+             itself with "runas" and its internal trust-cert switch). -->
+        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
       </requestedPrivileges>
     </security>
   </trustInfo>

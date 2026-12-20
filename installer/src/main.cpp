@@ -34,34 +34,48 @@ static bool WriteBufferToFile(const std::wstring& filePath, const std::vector<BY
     return ok && (written == buffer.size());
 }
 
-static void ImportCertificate(const std::vector<BYTE>& certData) {
-    if (certData.empty()) return;
-
-    auto addToStore = [&](DWORD storeLocation, const wchar_t* storeName) {
-        HCERTSTORE hStore = CertOpenStore(
-            CERT_STORE_PROV_SYSTEM_W,
-            0,
-            NULL,
-            storeLocation,
-            storeName
-        );
-        if (hStore) {
-            CertAddEncodedCertificateToStore(
-                hStore,
-                X509_ASN_ENCODING | PKCS_7_ASN_ENCODING,
-                certData.data(),
-                static_cast<DWORD>(certData.size()),
-                CERT_STORE_ADD_REPLACE_EXISTING,
-                NULL
-            );
-            CertCloseStore(hStore, 0);
+// Is this exact certificate in the given LocalMachine store? (Reading needs no admin rights.)
+static bool IsCertInMachineStore(const std::vector<BYTE>& certData, const wchar_t* storeName) {
+    if (certData.empty()) return false;
+    bool found = false;
+    PCCERT_CONTEXT ourCert = CertCreateCertificateContext(
+        X509_ASN_ENCODING, certData.data(), static_cast<DWORD>(certData.size()));
+    if (!ourCert) return false;
+    HCERTSTORE hStore = CertOpenStore(CERT_STORE_PROV_SYSTEM_W, 0, NULL,
+                                      CERT_SYSTEM_STORE_LOCAL_MACHINE | CERT_STORE_READONLY_FLAG, storeName);
+    if (hStore) {
+        PCCERT_CONTEXT match = CertFindCertificateInStore(
+            hStore, X509_ASN_ENCODING, 0, CERT_FIND_EXISTING, ourCert, NULL);
+        if (match) {
+            found = true;
+            CertFreeCertificateContext(match);
         }
-    };
+        CertCloseStore(hStore, 0);
+    }
+    CertFreeCertificateContext(ourCert);
+    return found;
+}
+
+// Elevated step: trust the cert for MSIX sideloading. Returns true if it is trusted afterwards.
+static bool ImportCertificate(const std::vector<BYTE>& certData) {
+    if (certData.empty()) return false;
 
     // MSIX sideloading only needs the signing cert in LocalMachine\TrustedPeople
     // (CurrentUser stores are not enough). Never add it to Root: that would make
     // every program signed with this key trusted machine-wide.
-    addToStore(CERT_SYSTEM_STORE_LOCAL_MACHINE, L"TrustedPeople");
+    HCERTSTORE hStore = CertOpenStore(CERT_STORE_PROV_SYSTEM_W, 0, NULL,
+                                      CERT_SYSTEM_STORE_LOCAL_MACHINE, L"TrustedPeople");
+    if (hStore) {
+        CertAddEncodedCertificateToStore(
+            hStore,
+            X509_ASN_ENCODING | PKCS_7_ASN_ENCODING,
+            certData.data(),
+            static_cast<DWORD>(certData.size()),
+            CERT_STORE_ADD_REPLACE_EXISTING,
+            NULL
+        );
+        CertCloseStore(hStore, 0);
+    }
 
     // Older NewPilot installers also put this cert into LocalMachine\Root.
     // Remove that copy (only this exact certificate) if it is there.
@@ -80,6 +94,32 @@ static void ImportCertificate(const std::vector<BYTE>& certData) {
         }
         CertFreeCertificateContext(ourCert);
     }
+
+    return IsCertInMachineStore(certData, L"TrustedPeople");
+}
+
+// Runs this installer again elevated with --trust-cert, so that only the certificate
+// step gets admin rights; the package itself is installed by the signed-in user.
+// Returns ERROR_SUCCESS, ERROR_CANCELLED (UAC declined) or another error code.
+static DWORD RunElevatedCertTrust(bool silent) {
+    wchar_t selfPath[MAX_PATH];
+    DWORD len = GetModuleFileNameW(NULL, selfPath, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH) return ERROR_FILE_NOT_FOUND;
+
+    SHELLEXECUTEINFOW sei = { sizeof(sei) };
+    sei.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    sei.lpVerb = L"runas";
+    sei.lpFile = selfPath;
+    sei.lpParameters = silent ? L"--trust-cert --silent" : L"--trust-cert";
+    sei.nShow = SW_HIDE;
+    if (!ShellExecuteExW(&sei)) return GetLastError();
+    if (!sei.hProcess) return ERROR_GEN_FAILURE;
+
+    WaitForSingleObject(sei.hProcess, INFINITE);
+    DWORD exitCode = 1;
+    GetExitCodeProcess(sei.hProcess, &exitCode);
+    CloseHandle(sei.hProcess);
+    return exitCode == 0 ? ERROR_SUCCESS : ERROR_GEN_FAILURE;
 }
 
 static void TerminateRunningNewPilot() {
@@ -172,16 +212,25 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
 
     bool silent = false;
+    bool trustCertOnly = false;
     for (int i = 1; i < argc; ++i) {
         if (_wcsicmp(argv[i], L"/s") == 0 ||
             _wcsicmp(argv[i], L"/silent") == 0 ||
             _wcsicmp(argv[i], L"-s") == 0 ||
             _wcsicmp(argv[i], L"--silent") == 0) {
             silent = true;
-            break;
+        } else if (_wcsicmp(argv[i], L"--trust-cert") == 0) {
+            trustCertOnly = true;
         }
     }
     if (argv) LocalFree(argv);
+
+    // Elevated helper mode (started by RunElevatedCertTrust): only trust the embedded cert.
+    if (trustCertOnly) {
+        std::vector<BYTE> certOnly;
+        if (!ExtractResource(IDR_DEV_CERT, certOnly)) return 1;
+        return ImportCertificate(certOnly) ? 0 : 1;
+    }
 
     // 1. Extract embedded assets
     std::vector<BYTE> certData;
@@ -194,8 +243,26 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
         return 1;
     }
 
-    // 2. Trust developer certificate in system certificate stores
-    ImportCertificate(certData);
+    // 2. Trust the developer certificate. This is the only step that needs admin
+    // rights, so it runs in an elevated copy of this installer, and only when needed
+    // (cert not trusted yet, or an old copy is still in the Root store). The package
+    // itself is installed below as the signed-in user, so it lands in their account
+    // even if UAC was approved with a different administrator account.
+    bool certTrusted = IsCertInMachineStore(certData, L"TrustedPeople");
+    if (!certTrusted || IsCertInMachineStore(certData, L"Root")) {
+        DWORD trustResult = RunElevatedCertTrust(silent);
+        certTrusted = IsCertInMachineStore(certData, L"TrustedPeople");
+        if (!certTrusted) {
+            if (!silent) {
+                MessageBoxW(NULL,
+                    trustResult == ERROR_CANCELLED
+                        ? L"NewPilot needs administrator permission once, to trust its signing certificate so Windows can install the package.\n\nSetup was cancelled."
+                        : L"Failed to trust the NewPilot signing certificate.",
+                    L"NewPilot Setup Error", MB_ICONERROR | MB_OK);
+            }
+            return 1;
+        }
+    }
 
     // 3. Prepare temporary extraction directory
     wchar_t tempPath[MAX_PATH + 1];
@@ -269,7 +336,7 @@ try {
         L"$pkg = Get-AppxPackage -Name 'NewPilot'\n"
         L"if ($pkg) {\n"
         L"    $aumid = 'shell:AppsFolder\\' + $pkg.PackageFamilyName + '!Settings'\n"
-        L"    Start-Process explorer.exe -ArgumentList $aumid -ErrorAction SilentlyContinue\n"
+        L"    Start-Process (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList $aumid -ErrorAction SilentlyContinue\n"
         L"}\n";
 
     bool installOk = RunHiddenPowerShellScript(installScript);
@@ -288,6 +355,7 @@ try {
                 MB_ICONERROR | MB_OK
             );
         }
+        return 1;
     }
 
     return 0;

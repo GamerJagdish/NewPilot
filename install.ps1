@@ -35,8 +35,8 @@ function Get-PackageVersionFromMsix {
 # 1. Check Administrator Privileges
 # -------------------------------------------------------------
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $isAdmin) {
-    Write-Host "`n[Notice] For complete certificate trust, running PowerShell as Administrator is recommended." -ForegroundColor Yellow
+if ($isAdmin) {
+    Write-Host "`n[Notice] NewPilot is installed for the account running this script. Run it from a normal (non-Administrator) PowerShell to install it for yourself; it will ask for admin rights only to trust the certificate." -ForegroundColor Yellow
 }
 
 # -------------------------------------------------------------
@@ -101,16 +101,37 @@ $targetVersion = Get-PackageVersionFromMsix -path $msixPath
 if ($cerPath -and (Test-Path $cerPath)) {
     Write-Host "`n[1/3] Trusting Security Certificate..." -ForegroundColor Cyan
     
-    # MSIX only needs the cert in LocalMachine\TrustedPeople. Never add it to Root.
-    if ($isAdmin) {
-        $imported = Import-Certificate -FilePath $cerPath -CertStoreLocation Cert:\LocalMachine\TrustedPeople
-        # Remove the copy older NewPilot installers put into the Root store (this exact cert only)
-        Get-ChildItem Cert:\LocalMachine\Root | Where-Object { $_.Thumbprint -eq $imported.Thumbprint } | Remove-Item -ErrorAction SilentlyContinue
-        Write-Host "Certificate trusted in LocalMachine\TrustedPeople." -ForegroundColor Green
-    } else {
-        Import-Certificate -FilePath $cerPath -CertStoreLocation Cert:\CurrentUser\TrustedPeople | Out-Null
-        Write-Host "Certificate trusted in CurrentUser stores." -ForegroundColor Green
+    # MSIX only needs the cert in LocalMachine\TrustedPeople (CurrentUser stores are
+    # not enough). Never add it to Root. Only this step needs admin rights, so when
+    # not elevated it runs in a separate elevated PowerShell; the package itself is
+    # installed below as the current user.
+    $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $cerPath
+    $thumb = $cert.Thumbprint
+    $inTrustedPeople = [bool](Get-ChildItem Cert:\LocalMachine\TrustedPeople | Where-Object { $_.Thumbprint -eq $thumb })
+    $inRoot = [bool](Get-ChildItem Cert:\LocalMachine\Root | Where-Object { $_.Thumbprint -eq $thumb })
+
+    if (-not $inTrustedPeople -or $inRoot) {
+        # Also removes the copy older NewPilot installers put into the Root store (this exact cert only)
+        $trustScript = "Import-Certificate -FilePath '" + ($cerPath -replace "'", "''") + "' -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null; " +
+                       "Get-ChildItem Cert:\LocalMachine\Root | Where-Object { `$_.Thumbprint -eq '$thumb' } | Remove-Item -ErrorAction SilentlyContinue"
+        if ($isAdmin) {
+            Import-Certificate -FilePath $cerPath -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+            Get-ChildItem Cert:\LocalMachine\Root | Where-Object { $_.Thumbprint -eq $thumb } | Remove-Item -ErrorAction SilentlyContinue
+        } else {
+            Write-Host "Administrator permission is needed once to trust the certificate..." -ForegroundColor Yellow
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($trustScript))
+            $psExe = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+            try {
+                Start-Process $psExe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $encoded"
+            } catch {
+                throw "Administrator permission is required to trust the NewPilot certificate."
+            }
+        }
+        if (-not (Get-ChildItem Cert:\LocalMachine\TrustedPeople | Where-Object { $_.Thumbprint -eq $thumb })) {
+            throw "Failed to trust the NewPilot certificate."
+        }
     }
+    Write-Host "Certificate trusted in LocalMachine\TrustedPeople." -ForegroundColor Green
 }
 
 # -------------------------------------------------------------
@@ -174,5 +195,5 @@ if ($pkg) {
     Write-Host "`nOpening NewPilot Settings window..." -ForegroundColor Cyan
     Start-Sleep -Seconds 1
     $aumid = "shell:AppsFolder\" + $pkg.PackageFamilyName + "!Settings"
-    Start-Process "explorer.exe" -ArgumentList $aumid -ErrorAction SilentlyContinue
+    Start-Process (Join-Path $env:WINDIR "explorer.exe") -ArgumentList $aumid -ErrorAction SilentlyContinue
 }
