@@ -11,11 +11,20 @@ $ErrorActionPreference = "Stop"
 $rootDir = $PSScriptRoot
 Set-Location $rootDir
 
-Write-Host "=== Building NewPilot Native C++ Executable ===" -ForegroundColor Cyan
-cmake -B build -S . -A x64
-cmake --build build --config $Configuration
+# $ErrorActionPreference doesn't stop on failing native tools (cmake, makepri, makeappx)
+function Assert-ExitCode([string]$step) {
+    if ($LASTEXITCODE -ne 0) { throw "$step failed (exit code $LASTEXITCODE)" }
+}
 
+Write-Host "=== Building NewPilot Native C++ Executable ===" -ForegroundColor Cyan
 $exePath = Join-Path $rootDir "build\$Configuration\NewPilot.exe"
+# Delete the old exe first so a failed compile can never package a stale build
+if (Test-Path $exePath) { Remove-Item $exePath -Force }
+cmake -B build -S . -A x64
+Assert-ExitCode "CMake configure"
+cmake --build build --config $Configuration
+Assert-ExitCode "Build"
+
 if (-not (Test-Path $exePath)) {
     throw "Executable not found at $exePath"
 }
@@ -74,10 +83,13 @@ Set-Content -Path (Join-Path $stagingDir "AppxManifest.xml") -Value $storeManife
 $priConfig = Join-Path $stagingDir "priconfig.xml"
 $priOut = Join-Path $stagingDir "resources.pri"
 & $makepri createconfig /cf $priConfig /dq en-US /pv 10.0.0 /o | Out-Null
+Assert-ExitCode "makepri createconfig"
 & $makepri new /pr $stagingDir /cf $priConfig /of $priOut /o | Out-Null
+Assert-ExitCode "makepri (Store)"
 
 $storeMsixPath = Join-Path $outDir "NewPilot.Store.msix"
 & $makeappx pack /d $stagingDir /p $storeMsixPath /o
+Assert-ExitCode "makeappx (Store)"
 $storeMsixSizeKB = [math]::Round(((Get-Item $storeMsixPath).Length / 1KB), 2)
 Write-Host "Created Store Package: $storeMsixPath ($storeMsixSizeKB KB)" -ForegroundColor Green
 
@@ -87,9 +99,11 @@ Write-Host "Created Store Package: $storeMsixPath ($storeMsixSizeKB KB)" -Foregr
 Write-Host "`n=== Packaging Local Sideload MSIX Package ===" -ForegroundColor Cyan
 Set-Content -Path (Join-Path $stagingDir "AppxManifest.xml") -Value $rawManifest -Encoding UTF8
 & $makepri new /pr $stagingDir /cf $priConfig /of $priOut /o | Out-Null
+Assert-ExitCode "makepri (sideload)"
 
 $msixPath = Join-Path $outDir "NewPilot.msix"
 & $makeappx pack /d $stagingDir /p $msixPath /o
+Assert-ExitCode "makeappx (sideload)"
 $msixSizeKB = [math]::Round(((Get-Item $msixPath).Length / 1KB), 2)
 
 Write-Host "`n=== Managing Developer Certificate (GamerJagdish) ===" -ForegroundColor Cyan
@@ -136,10 +150,12 @@ if ($LASTEXITCODE -ne 0) {
 # -------------------------------------------------------------
 Write-Host "`n=== Building Standalone Setup Executable (NewPilot-Setup.exe) ===" -ForegroundColor Cyan
 $installerBuildDir = Join-Path $rootDir "build\installer"
-cmake -B $installerBuildDir -S (Join-Path $rootDir "installer") -A x64
-cmake --build $installerBuildDir --config $Configuration
-
 $setupExePath = Join-Path $installerBuildDir "$Configuration\NewPilot-Setup.exe"
+if (Test-Path $setupExePath) { Remove-Item $setupExePath -Force }
+cmake -B $installerBuildDir -S (Join-Path $rootDir "installer") -A x64
+Assert-ExitCode "CMake configure (installer)"
+cmake --build $installerBuildDir --config $Configuration
+Assert-ExitCode "Build (installer)"
 $outSetupExePath = Join-Path $outDir "NewPilot-Setup.exe"
 $setupSizeKB = 0
 
