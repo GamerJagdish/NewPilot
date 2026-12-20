@@ -125,19 +125,19 @@ bool ActionRunner::launch_shell_app(const std::wstring& aumid) {
 
     release_stuck_modifiers();
 
-    HRESULT hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    HRESULT hrInit = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    bool activated = false;
     IApplicationActivationManager* pAppAct = NULL;
-    hr = CoCreateInstance(CLSID_ApplicationActivationManager, NULL, CLSCTX_INPROC_SERVER, IID_IApplicationActivationManager, (void**)&pAppAct);
+    // Out-of-process (LOCAL_SERVER): Microsoft's recommendation when the caller exits
+    // right after launching, as key-press mode does.
+    HRESULT hr = CoCreateInstance(CLSID_ApplicationActivationManager, NULL, CLSCTX_LOCAL_SERVER, IID_IApplicationActivationManager, (void**)&pAppAct);
     if (SUCCEEDED(hr) && pAppAct) {
         DWORD pid = 0;
-        hr = pAppAct->ActivateApplication(aumid.c_str(), L"", AO_NONE, &pid);
+        activated = SUCCEEDED(pAppAct->ActivateApplication(aumid.c_str(), L"", AO_NONE, &pid));
         pAppAct->Release();
-        if (SUCCEEDED(hr)) {
-            CoUninitialize();
-            return true;
-        }
     }
-    CoUninitialize();
+    if (SUCCEEDED(hrInit)) CoUninitialize();
+    if (activated) return true;
 
     // Fallback via shell:AppsFolder
     std::wstring shell_path = L"shell:AppsFolder\\" + aumid;
