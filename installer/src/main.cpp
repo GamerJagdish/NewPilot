@@ -100,11 +100,24 @@ static std::wstring Base64EncodeUtf16(const std::wstring& text) {
     return std::wstring(buf.data());
 }
 
+// Full path to Windows PowerShell in System32. A bare "powershell.exe" would be
+// searched for in the installer's own folder (e.g. Downloads) first, so a planted
+// powershell.exe there would run with the installer's rights.
+static std::wstring GetSystemPowerShellPath() {
+    wchar_t sysDir[MAX_PATH];
+    UINT len = GetSystemDirectoryW(sysDir, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH) return L"";
+    return std::wstring(sysDir) + L"\\WindowsPowerShell\\v1.0\\powershell.exe";
+}
+
 static bool RunHiddenPowerShellScript(const std::wstring& script, DWORD timeoutMs = 90000) {
     std::wstring encoded = Base64EncodeUtf16(script);
     if (encoded.empty()) return false;
 
-    std::wstring cmd = L"powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand " + encoded;
+    std::wstring psPath = GetSystemPowerShellPath();
+    if (psPath.empty()) return false;
+
+    std::wstring cmd = L"\"" + psPath + L"\" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand " + encoded;
 
     STARTUPINFOW si = { sizeof(si) };
     si.dwFlags = STARTF_USESHOWWINDOW;
@@ -114,7 +127,7 @@ static bool RunHiddenPowerShellScript(const std::wstring& script, DWORD timeoutM
     std::vector<wchar_t> cmdBuf(cmd.begin(), cmd.end());
     cmdBuf.push_back(L'\0');
 
-    if (!CreateProcessW(NULL, cmdBuf.data(), NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
+    if (!CreateProcessW(psPath.c_str(), cmdBuf.data(), NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
         return false;
     }
 
@@ -133,6 +146,10 @@ static bool RunHiddenPowerShellScript(const std::wstring& script, DWORD timeoutM
 }
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLine, int nCmdShow) {
+    // Only load DLLs from System32 from here on (statically linked DLLs are
+    // covered by the /DEPENDENTLOADFLAG linker option in CMakeLists.txt).
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+
     int argc = 0;
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
 

@@ -26,6 +26,9 @@ if (MSVC)
         /OPT:ICF 
         /SUBSYSTEM:WINDOWS
         /MANIFESTUAC:NO
+        # Load the installer's own DLL imports only from System32 (LOAD_LIBRARY_SEARCH_SYSTEM32),
+        # so DLLs planted next to the installer (e.g. in Downloads) are never loaded.
+        /DEPENDENTLOADFLAG:0x800
     )
 endif()
 
