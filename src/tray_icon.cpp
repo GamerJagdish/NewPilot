@@ -20,6 +20,10 @@
 #define IDM_ABOUT 1004
 
 static HWND g_hTrayWnd = NULL;
+static UINT g_uTaskbarCreated = 0;  // broadcast by Explorer whenever the taskbar is (re)created
+
+#define IDT_ADD_ICON_RETRY 2001
+static int g_addIconRetries = 0;
 static NOTIFYICONDATAW g_nid = {};
 static HANDLE g_hMutex = NULL;
 
@@ -267,7 +271,35 @@ void TrayApplication::stop_tray_if_running() {
     }
 }
 
+// Adds the notification icon. Returns false if the shell is not ready to take it
+// (e.g. right after sign-in, before the taskbar exists).
+static bool add_tray_icon() {
+    if (!Shell_NotifyIconW(NIM_ADD, &g_nid)) {
+        // Already there (e.g. TaskbarCreated arrived twice): just refresh it.
+        if (!Shell_NotifyIconW(NIM_MODIFY, &g_nid)) return false;
+    }
+    g_nid.uVersion = NOTIFYICON_VERSION_4;
+    Shell_NotifyIconW(NIM_SETVERSION, &g_nid);
+    return true;
+}
+
+static void add_tray_icon_or_retry(HWND hWnd) {
+    if (add_tray_icon()) {
+        KillTimer(hWnd, IDT_ADD_ICON_RETRY);
+        g_addIconRetries = 0;
+    } else {
+        // Try again every 2 s for up to 2 minutes; TaskbarCreated also re-adds it.
+        SetTimer(hWnd, IDT_ADD_ICON_RETRY, 2000, NULL);
+    }
+}
+
 static LRESULT CALLBACK TrayWndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    if (g_uTaskbarCreated != 0 && message == g_uTaskbarCreated) {
+        // Explorer restarted (or the taskbar appeared late): our icon is gone, add it again.
+        add_tray_icon_or_retry(hWnd);
+        return 0;
+    }
+
     switch (message) {
         case WM_TRAYICON:
             if (LOWORD(lParam) == WM_RBUTTONUP || lParam == WM_RBUTTONUP) {
@@ -303,7 +335,17 @@ static LRESULT CALLBACK TrayWndProc(HWND hWnd, UINT message, WPARAM wParam, LPAR
             DestroyWindow(hWnd);
             break;
 
+        case WM_TIMER:
+            if (wParam == IDT_ADD_ICON_RETRY) {
+                if (add_tray_icon() || ++g_addIconRetries >= 60) {
+                    KillTimer(hWnd, IDT_ADD_ICON_RETRY);
+                    g_addIconRetries = 0;
+                }
+            }
+            break;
+
         case WM_DESTROY:
+            KillTimer(hWnd, IDT_ADD_ICON_RETRY);
             Shell_NotifyIconW(NIM_DELETE, &g_nid);
             PostQuitMessage(0);
             break;
@@ -323,7 +365,13 @@ int TrayApplication::run(HINSTANCE hInstance) {
     wcex.lpszClassName = L"NewPilotTrayClass";
     RegisterClassExW(&wcex);
 
-    g_hTrayWnd = CreateWindowExW(0, L"NewPilotTrayClass", L"NewPilot Tray Window", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, hInstance, NULL);
+    g_uTaskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+
+    // A hidden top-level window, not a message-only (HWND_MESSAGE) one: message-only
+    // windows never receive broadcasts like TaskbarCreated, so the icon would be lost
+    // for good whenever Explorer restarts. It is never shown (no WS_VISIBLE).
+    g_hTrayWnd = CreateWindowExW(WS_EX_TOOLWINDOW, L"NewPilotTrayClass", L"NewPilot Tray Window", WS_POPUP,
+                                 0, 0, 0, 0, NULL, NULL, hInstance, NULL);
     if (!g_hTrayWnd) return 0;
 
     g_nid.cbSize = sizeof(NOTIFYICONDATAW);
@@ -334,10 +382,7 @@ int TrayApplication::run(HINSTANCE hInstance) {
     g_nid.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(IDI_APP_ICON));
     wcscpy_s(g_nid.szTip, L"NewPilot Copilot Key Remapper");
 
-    if (Shell_NotifyIconW(NIM_ADD, &g_nid)) {
-        g_nid.uVersion = NOTIFYICON_VERSION_4;
-        Shell_NotifyIconW(NIM_SETVERSION, &g_nid);
-    }
+    add_tray_icon_or_retry(g_hTrayWnd);
 
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0)) {
