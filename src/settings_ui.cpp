@@ -175,6 +175,15 @@ static void populate_dialog_data(HWND hWnd) {
     update_control_visibility(hWnd);
 }
 
+static std::wstring get_window_text(HWND hCtrl) {
+    int len = GetWindowTextLengthW(hCtrl);
+    if (len <= 0) return L"";
+    std::wstring text(len + 1, L'\0');
+    int copied = GetWindowTextW(hCtrl, &text[0], len + 1);
+    text.resize(copied > 0 ? copied : 0);
+    return text;
+}
+
 static KeyAction build_action_from_ui(HWND hWnd) {
     KeyAction action;
     int kind_idx = (int)SendMessageW(GetDlgItem(hWnd, IDC_COMBO_ACTION_KIND), CB_GETCURSEL, 0, 0);
@@ -189,11 +198,8 @@ static KeyAction build_action_from_ui(HWND hWnd) {
         }
     } else if (kind_idx == 2) {
         action.kind = ActionKind::File;
-        wchar_t buf[MAX_PATH] = {};
-        GetWindowTextW(GetDlgItem(hWnd, IDC_EDIT_PATH), buf, MAX_PATH);
-        action.path = buf;
-        GetWindowTextW(GetDlgItem(hWnd, IDC_EDIT_ARGS), buf, MAX_PATH);
-        action.arguments = buf;
+        action.path = get_window_text(GetDlgItem(hWnd, IDC_EDIT_PATH));
+        action.arguments = get_window_text(GetDlgItem(hWnd, IDC_EDIT_ARGS));
     } else if (kind_idx == 3) {
         action.kind = ActionKind::Hotkey;
         int preset_idx = (int)SendMessageW(GetDlgItem(hWnd, IDC_COMBO_PRESET), CB_GETCURSEL, 0, 0);
