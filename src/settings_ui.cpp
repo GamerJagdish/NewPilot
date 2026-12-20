@@ -264,7 +264,7 @@ static LRESULT CALLBACK SettingsWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPAR
             SendMessageW(hBtnOpenWinSettings, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
             // Group Box for System Tray & Startup Options
-            HWND hGroupTray = CreateWindowW(L"BUTTON", L"Tray and Startup Options", WS_CHILD | WS_VISIBLE | BS_GROUPBOX, 20, 220, 450, 85, hWnd, NULL, NULL, NULL);
+            HWND hGroupTray = CreateWindowW(L"BUTTON", L"Tray and Startup Options (optional)", WS_CHILD | WS_VISIBLE | BS_GROUPBOX, 20, 220, 450, 85, hWnd, NULL, NULL, NULL);
             SendMessageW(hGroupTray, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
             HWND hChkTray = CreateWindowW(L"BUTTON", L"Show notification area (tray) icon", WS_CHILD | WS_TABSTOP | WS_VISIBLE | BS_AUTOCHECKBOX | BS_VCENTER, 35, 244, 410, 18, hWnd, (HMENU)IDC_CHK_SHOW_TRAY, NULL, NULL);
