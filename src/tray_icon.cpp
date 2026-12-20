@@ -5,6 +5,7 @@
 #include "resource.h"
 #include <shlobj.h>
 #include <shellapi.h>
+#include <windowsx.h>
 #include <appmodel.h>
 #include <shobjidl.h>
 #include <vector>
@@ -302,9 +303,11 @@ static LRESULT CALLBACK TrayWndProc(HWND hWnd, UINT message, WPARAM wParam, LPAR
 
     switch (message) {
         case WM_TRAYICON:
-            if (LOWORD(lParam) == WM_RBUTTONUP || lParam == WM_RBUTTONUP) {
-                POINT pt;
-                GetCursorPos(&pt);
+            // NOTIFYICON_VERSION_4: the event is in LOWORD(lParam). WM_CONTEXTMENU covers
+            // both right-click and the keyboard (Shift+F10 / menu key); its anchor point is
+            // in wParam.
+            if (LOWORD(lParam) == WM_CONTEXTMENU) {
+                POINT pt = { GET_X_LPARAM(wParam), GET_Y_LPARAM(wParam) };
                 HMENU hMenu = CreatePopupMenu();
                 AppendMenuW(hMenu, MF_STRING, IDM_SETTINGS, L"Settings...");
                 AppendMenuW(hMenu, MF_STRING, IDM_RUN_ACTION, L"Run Action");
@@ -314,6 +317,9 @@ static LRESULT CALLBACK TrayWndProc(HWND hWnd, UINT message, WPARAM wParam, LPAR
 
                 SetForegroundWindow(hWnd);
                 int cmd = TrackPopupMenu(hMenu, TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, hWnd, NULL);
+                // Documented for notification icon menus: lets the menu close properly
+                // when the user clicks elsewhere.
+                PostMessageW(hWnd, WM_NULL, 0, 0);
                 DestroyMenu(hMenu);
 
                 if (cmd == IDM_SETTINGS) {
@@ -326,7 +332,7 @@ static LRESULT CALLBACK TrayWndProc(HWND hWnd, UINT message, WPARAM wParam, LPAR
                 } else if (cmd == IDM_EXIT) {
                     DestroyWindow(hWnd);
                 }
-            } else if (LOWORD(lParam) == WM_LBUTTONDBLCLK || lParam == WM_LBUTTONDBLCLK) {
+            } else if (LOWORD(lParam) == WM_LBUTTONDBLCLK || LOWORD(lParam) == NIN_KEYSELECT) {
                 SettingsUI::show(GetModuleHandle(NULL));
             }
             break;
