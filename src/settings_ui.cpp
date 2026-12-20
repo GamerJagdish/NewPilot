@@ -331,7 +331,10 @@ static LRESULT CALLBACK SettingsWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPAR
                 g_config.show_tray_icon = (SendMessageW(GetDlgItem(hWnd, IDC_CHK_SHOW_TRAY), BM_GETCHECK, 0, 0) == BST_CHECKED);
                 g_config.auto_start_tray = (SendMessageW(GetDlgItem(hWnd, IDC_CHK_AUTO_START), BM_GETCHECK, 0, 0) == BST_CHECKED);
                 
-                g_config.save();
+                if (!g_config.save()) {
+                    MessageBoxW(hWnd, L"Could not save your settings to config.json.", L"NewPilot", MB_ICONERROR | MB_OK);
+                    break;
+                }
                 StartupResult startup = TrayApplication::set_startup_enabled(g_config.auto_start_tray);
                 if (startup == StartupResult::DisabledByUser) {
                     MessageBoxW(hWnd,

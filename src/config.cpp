@@ -194,8 +194,8 @@ bool AppConfig::save() const {
 
     DWORD bytesWritten = 0;
     // Don't write trailing null byte
-    WriteFile(hFile, utf8_buf.data(), utf8_len - 1, &bytesWritten, NULL);
+    BOOL ok = WriteFile(hFile, utf8_buf.data(), utf8_len - 1, &bytesWritten, NULL);
     CloseHandle(hFile);
 
-    return true;
+    return ok && bytesWritten == static_cast<DWORD>(utf8_len - 1);
 }
