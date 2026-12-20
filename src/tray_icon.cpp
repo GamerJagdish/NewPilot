@@ -223,6 +223,19 @@ static bool write_unpackaged_startup_link(const std::wstring& link_path) {
     return ok;
 }
 
+void TrayApplication::migrate_legacy_startup_link() {
+    // Versions before 1.4 started the tray with a Startup-folder shortcut. Move that
+    // over to the startup task, so upgrading users don't see auto-start as off (and
+    // lose it on their next Save) or keep the shortcut after uninstalling.
+    if (get_package_family_name().empty()) return;
+    std::wstring link_path = get_startup_link_path();
+    if (link_path.empty() || GetFileAttributesW(link_path.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    // Only drop the shortcut once the task is really on, so auto-start is never lost
+    if (is_enabled_state(startup_task_op(StartupTaskOp::Enable))) {
+        DeleteFileW(link_path.c_str());
+    }
+}
+
 StartupResult TrayApplication::set_startup_enabled(bool enable) {
     std::wstring link_path = get_startup_link_path();
 
@@ -388,6 +401,7 @@ static LRESULT CALLBACK TrayWndProc(HWND hWnd, UINT message, WPARAM wParam, LPAR
 
 int TrayApplication::run(HINSTANCE hInstance) {
     if (is_running_elsewhere()) return 0;
+    migrate_legacy_startup_link();
 
     WNDCLASSEXW wcex = { sizeof(wcex) };
     wcex.lpfnWndProc = TrayWndProc;

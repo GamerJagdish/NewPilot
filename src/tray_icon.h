@@ -16,6 +16,8 @@ public:
     static int run(HINSTANCE hInstance);
     static StartupResult set_startup_enabled(bool enable);
     static bool is_startup_enabled();
+    // Moves a pre-1.4 Startup-folder shortcut over to the startup task (packaged only).
+    static void migrate_legacy_startup_link();
     // Handles the internal --startup-task-* switches (used when the Tray app entry is
     // started just to read/change its startup task). Returns true if one was given.
     static bool handle_startup_task_command(int argc, wchar_t* argv[], int& exit_code);

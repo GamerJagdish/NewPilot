@@ -165,6 +165,7 @@ static void populate_dialog_data(HWND hWnd) {
 
     // Tray options
     SendMessageW(GetDlgItem(hWnd, IDC_CHK_SHOW_TRAY), BM_SETCHECK, g_config.show_tray_icon ? BST_CHECKED : BST_UNCHECKED, 0);
+    TrayApplication::migrate_legacy_startup_link();
     bool startup_active = TrayApplication::is_startup_enabled();
     SendMessageW(GetDlgItem(hWnd, IDC_CHK_AUTO_START), BM_SETCHECK, startup_active ? BST_CHECKED : BST_UNCHECKED, 0);
 
