@@ -198,13 +198,18 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
     ImportCertificate(certData);
 
     // 3. Prepare temporary extraction directory
-    wchar_t tempPath[MAX_PATH];
-    GetTempPathW(MAX_PATH, tempPath);
-    std::wstring stagingDir = std::wstring(tempPath) + L"NewPilotSetup_" + std::to_wstring(GetCurrentProcessId());
-    CreateDirectoryW(stagingDir.c_str(), NULL);
+    wchar_t tempPath[MAX_PATH + 1];
+    DWORD tempLen = GetTempPathW(MAX_PATH + 1, tempPath);
+    std::wstring stagingDir;
+    if (tempLen > 0 && tempLen <= MAX_PATH) {
+        stagingDir = std::wstring(tempPath) + L"NewPilotSetup_" + std::to_wstring(GetCurrentProcessId());
+        if (!CreateDirectoryW(stagingDir.c_str(), NULL) && GetLastError() != ERROR_ALREADY_EXISTS) {
+            stagingDir.clear();
+        }
+    }
 
     std::wstring msixFile = stagingDir + L"\\NewPilot.msix";
-    if (!WriteBufferToFile(msixFile, msixData)) {
+    if (stagingDir.empty() || !WriteBufferToFile(msixFile, msixData)) {
         RemoveDirectoryW(stagingDir.c_str());
         if (!silent) {
             MessageBoxW(NULL, L"Failed to extract installer files to temporary directory.", L"NewPilot Setup Error", MB_ICONERROR | MB_OK);
@@ -215,7 +220,12 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
     // 4. Terminate any running instances
     TerminateRunningNewPilot();
 
-    // 5. Build and execute installation script
+    // 5. Build and execute installation script.
+    // The MSIX path is handed over in an environment variable (inherited by the
+    // PowerShell child) instead of being pasted into the script text, so paths
+    // containing quotes (e.g. a user folder like C:\Users\D'Souza) work.
+    SetEnvironmentVariableW(L"NEWPILOT_MSIX_PATH", msixFile.c_str());
+
     std::wstring installScript =
         L"$ErrorActionPreference = 'Stop'\n"
         L"Stop-Process -Name NewPilot -Force -ErrorAction SilentlyContinue\n"
@@ -223,7 +233,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
         L"if ($existing) {\n"
         L"    Remove-AppxPackage -Package $existing.PackageFullName -ErrorAction SilentlyContinue\n"
         L"}\n"
-        L"Add-AppxPackage -Path '" + msixFile + L"' -ForceApplicationShutdown\n"
+        L"Add-AppxPackage -Path $env:NEWPILOT_MSIX_PATH -ForceApplicationShutdown\n"
         L"$pkg = Get-AppxPackage -Name 'NewPilot'\n"
         L"if ($pkg) {\n"
         L"    $aumid = 'shell:AppsFolder\\' + $pkg.PackageFamilyName + '!Settings'\n"
