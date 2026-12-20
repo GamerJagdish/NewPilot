@@ -36,4 +36,5 @@ target_link_libraries(NewPilot PRIVATE
     user32
     advapi32
     dwmapi
+    windowsapp  # C++/WinRT: Windows.ApplicationModel.StartupTask
 )

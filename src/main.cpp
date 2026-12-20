@@ -60,6 +60,13 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
     int argc = 0;
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
 
+    // Internal: Settings started the Tray app entry just to read/change its startup task.
+    int startup_task_exit = 0;
+    if (TrayApplication::handle_startup_task_command(argc, argv, startup_task_exit)) {
+        if (argv) LocalFree(argv);
+        return startup_task_exit;
+    }
+
     bool should_ignore = false;
     ExecutionMode mode = ExecutionMode::KeyPress;
 

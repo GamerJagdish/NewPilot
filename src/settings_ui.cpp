@@ -323,7 +323,25 @@ static LRESULT CALLBACK SettingsWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPAR
                 g_config.auto_start_tray = (SendMessageW(GetDlgItem(hWnd, IDC_CHK_AUTO_START), BM_GETCHECK, 0, 0) == BST_CHECKED);
                 
                 g_config.save();
-                TrayApplication::update_startup_shortcut(g_config.auto_start_tray);
+                StartupResult startup = TrayApplication::set_startup_enabled(g_config.auto_start_tray);
+                if (startup == StartupResult::DisabledByUser) {
+                    MessageBoxW(hWnd,
+                        L"Windows has NewPilot's startup turned off.\n\n"
+                        L"To start the tray icon when you sign in, turn on \"NewPilot Tray Icon\" in "
+                        L"Settings > Apps > Startup (or in Task Manager > Startup apps).",
+                        L"NewPilot", MB_ICONINFORMATION | MB_OK);
+                    ShellExecuteW(hWnd, L"open", L"ms-settings:startupapps", NULL, NULL, SW_SHOWNORMAL);
+                } else if (startup == StartupResult::DisabledByPolicy || startup == StartupResult::EnabledByPolicy) {
+                    MessageBoxW(hWnd,
+                        L"Starting NewPilot at sign-in is managed by your organization's policy and can't be changed here.",
+                        L"NewPilot", MB_ICONINFORMATION | MB_OK);
+                } else if (startup == StartupResult::Failed) {
+                    MessageBoxW(hWnd, L"Could not change whether NewPilot starts when you sign in.",
+                        L"NewPilot", MB_ICONWARNING | MB_OK);
+                }
+                // Show what Windows actually has, not just what was requested
+                SendMessageW(GetDlgItem(hWnd, IDC_CHK_AUTO_START), BM_SETCHECK,
+                    TrayApplication::is_startup_enabled() ? BST_CHECKED : BST_UNCHECKED, 0);
 
                 if (g_config.show_tray_icon) {
                     TrayApplication::ensure_tray_running();

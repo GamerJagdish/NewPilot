@@ -6,7 +6,12 @@
 #include <shlobj.h>
 #include <shellapi.h>
 #include <appmodel.h>
+#include <shobjidl.h>
 #include <vector>
+#include <thread>
+
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.ApplicationModel.h>
 
 #define WM_TRAYICON (WM_USER + 100)
 #define IDM_SETTINGS 1001
@@ -41,14 +46,145 @@ std::wstring TrayApplication::get_package_family_name() {
     return L"";
 }
 
-bool TrayApplication::is_startup_enabled() {
+// ---------------------------------------------------------------------------
+// Start at sign-in
+//
+// Packaged (MSIX) install: use the windows.startupTask declared on the Tray app in
+// AppxManifest.xml. Windows owns it: it shows up in Settings > Apps > Startup and
+// Task Manager, respects the user turning it off there, and is removed together
+// with the package on uninstall. (Writing a .lnk into the Startup folder instead
+// left a shortcut behind after uninstall that opened a stray File Explorer window
+// at every sign-in.)
+//
+// Unpackaged (dev) build: no package identity, so fall back to a Startup-folder
+// shortcut that runs "NewPilot.exe --tray".
+// ---------------------------------------------------------------------------
+
+static const wchar_t* kStartupTaskId = L"NewPilotTrayStartup";
+
+static std::wstring get_startup_link_path() {
     wchar_t startup_dir[MAX_PATH];
-    if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_STARTUP, NULL, 0, startup_dir))) {
-        std::wstring link_path = std::wstring(startup_dir) + L"\\NewPilot.lnk";
-        DWORD attribs = GetFileAttributesW(link_path.c_str());
-        return (attribs != INVALID_FILE_ATTRIBUTES);
+    if (FAILED(SHGetFolderPathW(NULL, CSIDL_STARTUP, NULL, 0, startup_dir))) return L"";
+    return std::wstring(startup_dir) + L"\\NewPilot.lnk";
+}
+
+// Runs fn on a fresh MTA thread and returns its result (or fallback on failure).
+// WinRT async calls are waited on with .get(), which must not block an STA/UI thread.
+template <typename T, typename F>
+static T run_winrt_on_mta(T fallback, F fn) {
+    T result = fallback;
+    std::thread worker([&] {
+        try {
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        } catch (...) {
+            return;
+        }
+        try {
+            result = fn();
+        } catch (...) {
+            result = fallback;
+        }
+        winrt::uninit_apartment();
+    });
+    worker.join();
+    return result;
+}
+
+static bool is_enabled_state(int state) {
+    using winrt::Windows::ApplicationModel::StartupTaskState;
+    return state == static_cast<int>(StartupTaskState::Enabled) ||
+           state == static_cast<int>(StartupTaskState::EnabledByPolicy);
+}
+
+enum class StartupTaskOp { Query, Enable, Disable };
+
+// Performs op on the startup task and returns its resulting StartupTaskState, or -1.
+// Only works in a process of the "Tray" app entry: Windows only exposes a startup
+// task to the app entry it is declared on (other entries get E_INVALIDARG / no tasks).
+static int startup_task_op_in_this_process(StartupTaskOp op) {
+    using winrt::Windows::ApplicationModel::StartupTask;
+    using winrt::Windows::ApplicationModel::StartupTaskState;
+    return run_winrt_on_mta(-1, [op] {
+        StartupTask task = StartupTask::GetAsync(kStartupTaskId).get();
+        if (op == StartupTaskOp::Enable) {
+            if (task.State() == StartupTaskState::Disabled) {
+                return static_cast<int>(task.RequestEnableAsync().get());
+            }
+        } else if (op == StartupTaskOp::Disable) {
+            task.Disable();
+        }
+        return static_cast<int>(task.State());
+    });
+}
+
+static const wchar_t* startup_task_op_arg(StartupTaskOp op) {
+    switch (op) {
+        case StartupTaskOp::Enable:  return L"--startup-task-enable";
+        case StartupTaskOp::Disable: return L"--startup-task-disable";
+        default:                     return L"--startup-task-query";
+    }
+}
+
+static bool is_running_as_tray_entry() {
+    UINT32 length = 0;
+    if (GetCurrentApplicationUserModelId(&length, NULL) != ERROR_INSUFFICIENT_BUFFER || length == 0) return false;
+    std::vector<wchar_t> buf(length);
+    if (GetCurrentApplicationUserModelId(&length, buf.data()) != ERROR_SUCCESS) return false;
+    std::wstring aumid(buf.data());
+    return aumid.length() >= 5 && _wcsicmp(aumid.c_str() + aumid.length() - 5, L"!Tray") == 0;
+}
+
+// Performs op on the startup task from any app entry of the package: directly when
+// this process is the Tray entry, otherwise by starting the Tray entry with a
+// --startup-task-* argument and reading the resulting state from its exit code.
+static int startup_task_op(StartupTaskOp op) {
+    if (is_running_as_tray_entry()) return startup_task_op_in_this_process(op);
+
+    std::wstring pfn = TrayApplication::get_package_family_name();
+    if (pfn.empty()) return -1;
+    std::wstring tray_aumid = pfn + L"!Tray";
+
+    int state = -1;
+    HRESULT hrInit = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    IApplicationActivationManager* pAppAct = NULL;
+    if (SUCCEEDED(CoCreateInstance(CLSID_ApplicationActivationManager, NULL, CLSCTX_LOCAL_SERVER,
+                                   IID_PPV_ARGS(&pAppAct)))) {
+        DWORD pid = 0;
+        if (SUCCEEDED(pAppAct->ActivateApplication(tray_aumid.c_str(), startup_task_op_arg(op), AO_NOERRORUI, &pid)) && pid) {
+            HANDLE hProc = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+            if (hProc) {
+                DWORD exitCode = STILL_ACTIVE;
+                if (WaitForSingleObject(hProc, 15000) == WAIT_OBJECT_0 &&
+                    GetExitCodeProcess(hProc, &exitCode) && exitCode <= 4) {
+                    state = static_cast<int>(exitCode);
+                }
+                CloseHandle(hProc);
+            }
+        }
+        pAppAct->Release();
+    }
+    if (SUCCEEDED(hrInit)) CoUninitialize();
+    return state;
+}
+
+bool TrayApplication::handle_startup_task_command(int argc, wchar_t* argv[], int& exit_code) {
+    for (int i = 1; i < argc; ++i) {
+        for (StartupTaskOp op : { StartupTaskOp::Query, StartupTaskOp::Enable, StartupTaskOp::Disable }) {
+            if (_wcsicmp(argv[i], startup_task_op_arg(op)) == 0) {
+                exit_code = startup_task_op_in_this_process(op);
+                return true;
+            }
+        }
     }
     return false;
+}
+
+bool TrayApplication::is_startup_enabled() {
+    if (!get_package_family_name().empty()) {
+        return is_enabled_state(startup_task_op(StartupTaskOp::Query));
+    }
+    std::wstring link_path = get_startup_link_path();
+    return !link_path.empty() && GetFileAttributesW(link_path.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
 static void clear_startup_approved_override() {
@@ -57,49 +193,54 @@ static void clear_startup_approved_override() {
         RegDeleteValueW(hKey, L"NewPilot.lnk");
         RegCloseKey(hKey);
     }
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run", 0, KEY_SET_VALUE, &hKey) == ERROR_SUCCESS) {
-        RegDeleteValueW(hKey, L"NewPilot");
-        RegCloseKey(hKey);
-    }
 }
 
-void TrayApplication::update_startup_shortcut(bool enable) {
-    wchar_t startup_dir[MAX_PATH];
-    if (FAILED(SHGetFolderPathW(NULL, CSIDL_STARTUP, NULL, 0, startup_dir))) return;
-
-    std::wstring link_path = std::wstring(startup_dir) + L"\\NewPilot.lnk";
-
-    if (!enable) {
-        DeleteFileW(link_path.c_str());
-        return;
-    }
-
+static bool write_unpackaged_startup_link(const std::wstring& link_path) {
     clear_startup_approved_override();
 
-    HRESULT hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    HRESULT hrInit = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    bool ok = false;
     IShellLinkW* psl = NULL;
-    hr = CoCreateInstance(CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, IID_IShellLinkW, (void**)&psl);
-    if (SUCCEEDED(hr) && psl) {
-        std::wstring pfn = get_package_family_name();
-        if (!pfn.empty()) {
-            psl->SetPath(L"explorer.exe");
-            std::wstring args = L"shell:AppsFolder\\" + pfn + L"!Tray";
-            psl->SetArguments(args.c_str());
-        } else {
-            wchar_t exe_path[MAX_PATH];
-            GetModuleFileNameW(NULL, exe_path, MAX_PATH);
-            psl->SetPath(exe_path);
-            psl->SetArguments(L"--tray");
-        }
+    if (SUCCEEDED(CoCreateInstance(CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, IID_IShellLinkW, (void**)&psl)) && psl) {
+        wchar_t exe_path[MAX_PATH];
+        GetModuleFileNameW(NULL, exe_path, MAX_PATH);
+        psl->SetPath(exe_path);
+        psl->SetArguments(L"--tray");
 
         IPersistFile* ppf = NULL;
         if (SUCCEEDED(psl->QueryInterface(IID_IPersistFile, (void**)&ppf))) {
-            ppf->Save(link_path.c_str(), TRUE);
+            ok = SUCCEEDED(ppf->Save(link_path.c_str(), TRUE));
             ppf->Release();
         }
         psl->Release();
     }
-    CoUninitialize();
+    if (SUCCEEDED(hrInit)) CoUninitialize();
+    return ok;
+}
+
+StartupResult TrayApplication::set_startup_enabled(bool enable) {
+    std::wstring link_path = get_startup_link_path();
+
+    if (!get_package_family_name().empty()) {
+        // Remove the Startup-folder shortcut older versions created; the startup task replaces it.
+        if (!link_path.empty()) DeleteFileW(link_path.c_str());
+
+        using winrt::Windows::ApplicationModel::StartupTaskState;
+        int state = startup_task_op(enable ? StartupTaskOp::Enable : StartupTaskOp::Disable);
+
+        if (state < 0) return StartupResult::Failed;
+        if (enable && state == static_cast<int>(StartupTaskState::DisabledByUser)) return StartupResult::DisabledByUser;
+        if (enable && state == static_cast<int>(StartupTaskState::DisabledByPolicy)) return StartupResult::DisabledByPolicy;
+        if (!enable && state == static_cast<int>(StartupTaskState::EnabledByPolicy)) return StartupResult::EnabledByPolicy;
+        return (is_enabled_state(state) == enable) ? StartupResult::Ok : StartupResult::Failed;
+    }
+
+    if (link_path.empty()) return StartupResult::Failed;
+    if (!enable) {
+        DeleteFileW(link_path.c_str());
+        return StartupResult::Ok;
+    }
+    return write_unpackaged_startup_link(link_path) ? StartupResult::Ok : StartupResult::Failed;
 }
 
 void TrayApplication::ensure_tray_running() {
