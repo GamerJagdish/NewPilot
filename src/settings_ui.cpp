@@ -229,64 +229,64 @@ static LRESULT CALLBACK SettingsWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPAR
             HWND hLblKind = CreateWindowW(L"STATIC", L"When Copilot key is pressed:", WS_CHILD | WS_VISIBLE, 20, 18, 450, 18, hWnd, NULL, NULL, NULL);
             SendMessageW(hLblKind, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
-            HWND hKindCombo = CreateWindowW(L"COMBOBOX", NULL, WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL, 20, 40, 450, 160, hWnd, (HMENU)IDC_COMBO_ACTION_KIND, NULL, NULL);
+            HWND hKindCombo = CreateWindowW(L"COMBOBOX", NULL, WS_CHILD | WS_TABSTOP | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL, 20, 40, 450, 160, hWnd, (HMENU)IDC_COMBO_ACTION_KIND, NULL, NULL);
             SendMessageW(hKindCombo, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
             // App Picker Controls (Option 1)
             HWND hLblApp = CreateWindowW(L"STATIC", L"Select Application:", WS_CHILD, 20, 74, 450, 18, hWnd, (HMENU)IDC_LBL_APP_PICKER, NULL, NULL);
             SendMessageW(hLblApp, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
-            HWND hAppCombo = CreateWindowW(L"COMBOBOX", NULL, WS_CHILD | CBS_DROPDOWNLIST | WS_VSCROLL, 20, 95, 450, 250, hWnd, (HMENU)IDC_COMBO_APP_PICKER, NULL, NULL);
+            HWND hAppCombo = CreateWindowW(L"COMBOBOX", NULL, WS_CHILD | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, 20, 95, 450, 250, hWnd, (HMENU)IDC_COMBO_APP_PICKER, NULL, NULL);
             SendMessageW(hAppCombo, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
             // File/Program/URL Path Controls (Option 2)
             HWND hLblPath = CreateWindowW(L"STATIC", L"Target File, Program, or URL Path:", WS_CHILD, 20, 74, 450, 18, hWnd, (HMENU)IDC_LBL_PATH, NULL, NULL);
             SendMessageW(hLblPath, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
-            HWND hEditPath = CreateWindowW(L"EDIT", L"", WS_CHILD | WS_BORDER | ES_AUTOHSCROLL, 20, 95, 350, 23, hWnd, (HMENU)IDC_EDIT_PATH, NULL, NULL);
+            HWND hEditPath = CreateWindowW(L"EDIT", L"", WS_CHILD | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 20, 95, 350, 23, hWnd, (HMENU)IDC_EDIT_PATH, NULL, NULL);
             SendMessageW(hEditPath, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
-            HWND hBtnBrowse = CreateWindowW(L"BUTTON", L"Browse...", WS_CHILD | BS_PUSHBUTTON, 380, 95, 90, 23, hWnd, (HMENU)IDC_BTN_BROWSE, NULL, NULL);
+            HWND hBtnBrowse = CreateWindowW(L"BUTTON", L"Browse...", WS_CHILD | WS_TABSTOP | BS_PUSHBUTTON, 380, 95, 90, 23, hWnd, (HMENU)IDC_BTN_BROWSE, NULL, NULL);
             SendMessageW(hBtnBrowse, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
             HWND hLblArgs = CreateWindowW(L"STATIC", L"Command-Line Arguments (Optional):", WS_CHILD, 20, 127, 450, 18, hWnd, (HMENU)IDC_LBL_ARGS, NULL, NULL);
             SendMessageW(hLblArgs, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
-            HWND hEditArgs = CreateWindowW(L"EDIT", L"", WS_CHILD | WS_BORDER | ES_AUTOHSCROLL, 20, 148, 450, 23, hWnd, (HMENU)IDC_EDIT_ARGS, NULL, NULL);
+            HWND hEditArgs = CreateWindowW(L"EDIT", L"", WS_CHILD | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 20, 148, 450, 23, hWnd, (HMENU)IDC_EDIT_ARGS, NULL, NULL);
             SendMessageW(hEditArgs, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
             // Hotkey Preset Controls (Option 3)
             HWND hLblPreset = CreateWindowW(L"STATIC", L"Select Preset Action:", WS_CHILD, 20, 74, 450, 18, hWnd, (HMENU)IDC_LBL_PRESET, NULL, NULL);
             SendMessageW(hLblPreset, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
-            HWND hPresetCombo = CreateWindowW(L"COMBOBOX", NULL, WS_CHILD | CBS_DROPDOWNLIST | WS_VSCROLL, 20, 95, 450, 200, hWnd, (HMENU)IDC_COMBO_PRESET, NULL, NULL);
+            HWND hPresetCombo = CreateWindowW(L"COMBOBOX", NULL, WS_CHILD | WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, 20, 95, 450, 200, hWnd, (HMENU)IDC_COMBO_PRESET, NULL, NULL);
             SendMessageW(hPresetCombo, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
             // Button to open Windows 11 Keyboard Settings directly
-            HWND hBtnOpenWinSettings = CreateWindowW(L"BUTTON", L"Open Windows Keyboard Settings", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 20, 180, 450, 30, hWnd, (HMENU)IDC_BTN_OPEN_WIN_SETTINGS, NULL, NULL);
+            HWND hBtnOpenWinSettings = CreateWindowW(L"BUTTON", L"Open Windows Keyboard Settings", WS_CHILD | WS_TABSTOP | WS_VISIBLE | BS_PUSHBUTTON, 20, 180, 450, 30, hWnd, (HMENU)IDC_BTN_OPEN_WIN_SETTINGS, NULL, NULL);
             SendMessageW(hBtnOpenWinSettings, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
             // Group Box for System Tray & Startup Options
             HWND hGroupTray = CreateWindowW(L"BUTTON", L"Tray and Startup Options", WS_CHILD | WS_VISIBLE | BS_GROUPBOX, 20, 220, 450, 85, hWnd, NULL, NULL, NULL);
             SendMessageW(hGroupTray, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
-            HWND hChkTray = CreateWindowW(L"BUTTON", L"Show notification area (tray) icon", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX | BS_VCENTER, 35, 244, 410, 18, hWnd, (HMENU)IDC_CHK_SHOW_TRAY, NULL, NULL);
+            HWND hChkTray = CreateWindowW(L"BUTTON", L"Show notification area (tray) icon", WS_CHILD | WS_TABSTOP | WS_VISIBLE | BS_AUTOCHECKBOX | BS_VCENTER, 35, 244, 410, 18, hWnd, (HMENU)IDC_CHK_SHOW_TRAY, NULL, NULL);
             SendMessageW(hChkTray, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
-            HWND hChkStart = CreateWindowW(L"BUTTON", L"Start tray icon automatically when I sign in", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX | BS_VCENTER, 35, 270, 410, 18, hWnd, (HMENU)IDC_CHK_AUTO_START, NULL, NULL);
+            HWND hChkStart = CreateWindowW(L"BUTTON", L"Start tray icon automatically when I sign in", WS_CHILD | WS_TABSTOP | WS_VISIBLE | BS_AUTOCHECKBOX | BS_VCENTER, 35, 270, 410, 18, hWnd, (HMENU)IDC_CHK_AUTO_START, NULL, NULL);
             SendMessageW(hChkStart, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
             // Action Buttons: Donate, Test Action, Save, Close
-            HWND hBtnDonate = CreateWindowW(L"BUTTON", L"Donate", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_CENTER | BS_VCENTER, 20, 318, 95, 30, hWnd, (HMENU)IDC_BTN_DONATE, NULL, NULL);
+            HWND hBtnDonate = CreateWindowW(L"BUTTON", L"Donate", WS_CHILD | WS_TABSTOP | WS_VISIBLE | BS_PUSHBUTTON | BS_CENTER | BS_VCENTER, 20, 318, 95, 30, hWnd, (HMENU)IDC_BTN_DONATE, NULL, NULL);
             SendMessageW(hBtnDonate, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
-            HWND hBtnTest = CreateWindowW(L"BUTTON", L"Test Action", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_CENTER | BS_VCENTER, 130, 318, 120, 30, hWnd, (HMENU)IDC_BTN_TEST, NULL, NULL);
+            HWND hBtnTest = CreateWindowW(L"BUTTON", L"Test Action", WS_CHILD | WS_TABSTOP | WS_VISIBLE | BS_PUSHBUTTON | BS_CENTER | BS_VCENTER, 130, 318, 120, 30, hWnd, (HMENU)IDC_BTN_TEST, NULL, NULL);
             SendMessageW(hBtnTest, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
-            HWND hBtnSave = CreateWindowW(L"BUTTON", L"Save", WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON | BS_CENTER | BS_VCENTER, 265, 318, 95, 30, hWnd, (HMENU)IDC_BTN_SAVE, NULL, NULL);
+            HWND hBtnSave = CreateWindowW(L"BUTTON", L"Save", WS_CHILD | WS_TABSTOP | WS_VISIBLE | BS_DEFPUSHBUTTON | BS_CENTER | BS_VCENTER, 265, 318, 95, 30, hWnd, (HMENU)IDC_BTN_SAVE, NULL, NULL);
             SendMessageW(hBtnSave, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
-            HWND hBtnClose = CreateWindowW(L"BUTTON", L"Close", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | BS_CENTER | BS_VCENTER, 375, 318, 95, 30, hWnd, (HMENU)IDC_BTN_CLOSE, NULL, NULL);
+            HWND hBtnClose = CreateWindowW(L"BUTTON", L"Close", WS_CHILD | WS_TABSTOP | WS_VISIBLE | BS_PUSHBUTTON | BS_CENTER | BS_VCENTER, 375, 318, 95, 30, hWnd, (HMENU)IDC_BTN_CLOSE, NULL, NULL);
             SendMessageW(hBtnClose, WM_SETFONT, (WPARAM)g_hFont, TRUE);
 
             populate_dialog_data(hWnd);
@@ -302,6 +302,9 @@ static LRESULT CALLBACK SettingsWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPAR
         case WM_COMMAND: {
             WORD id = LOWORD(wParam);
             WORD code = HIWORD(wParam);
+            // Enter / Esc (sent by IsDialogMessage) act as Save / Close
+            if (id == IDOK) id = IDC_BTN_SAVE;
+            else if (id == IDCANCEL) id = IDC_BTN_CLOSE;
 
             if (id == IDC_COMBO_ACTION_KIND && code == CBN_SELCHANGE) {
                 update_control_visibility(hWnd);
@@ -423,8 +426,12 @@ void SettingsUI::show(HINSTANCE hInstance) {
     ShowWindow(hWnd, SW_SHOWNORMAL);
     UpdateWindow(hWnd);
 
+    SetFocus(GetDlgItem(hWnd, IDC_COMBO_ACTION_KIND));
+
     MSG msg;
-    while (GetMessageW(&msg, NULL, 0, 0)) {
+    while (GetMessageW(&msg, NULL, 0, 0) > 0) {
+        // Tab / Shift+Tab between controls, Enter = Save, Esc = Close
+        if (IsWindow(hWnd) && IsDialogMessageW(hWnd, &msg)) continue;
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
