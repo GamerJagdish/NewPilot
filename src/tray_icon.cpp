@@ -294,6 +294,26 @@ static void add_tray_icon_or_retry(HWND hWnd) {
     }
 }
 
+// Opens Settings as its own process instead of inside the tray, so the tray doesn't
+// keep the Settings window (and the installed-apps list it loads) in memory afterwards.
+static void open_settings_window() {
+    if (SettingsUI::focus_existing_window()) return;
+    std::wstring pfn = TrayApplication::get_package_family_name();
+    if (!pfn.empty()) {
+        std::wstring args = L"shell:AppsFolder\\" + pfn + L"!Settings";
+        ShellExecuteW(NULL, L"open", L"explorer.exe", args.c_str(), NULL, SW_SHOWNORMAL);
+    } else {
+        wchar_t exe_path[MAX_PATH];
+        GetModuleFileNameW(NULL, exe_path, MAX_PATH);
+        ShellExecuteW(NULL, L"open", exe_path, L"--settings", NULL, SW_SHOWNORMAL);
+    }
+}
+
+// The tray sits idle almost all the time: give back memory it isn't using.
+static void trim_memory() {
+    SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
+}
+
 static LRESULT CALLBACK TrayWndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
     if (g_uTaskbarCreated != 0 && message == g_uTaskbarCreated) {
         // Explorer restarted (or the taskbar appeared late): our icon is gone, add it again.
@@ -325,7 +345,7 @@ static LRESULT CALLBACK TrayWndProc(HWND hWnd, UINT message, WPARAM wParam, LPAR
                 DestroyMenu(hMenu);
 
                 if (cmd == IDM_SETTINGS) {
-                    SettingsUI::show(GetModuleHandle(NULL));
+                    open_settings_window();
                 } else if (cmd == IDM_RUN_ACTION) {
                     AppConfig config = AppConfig::load();
                     ActionRunner::run(config.tap_action);
@@ -334,9 +354,10 @@ static LRESULT CALLBACK TrayWndProc(HWND hWnd, UINT message, WPARAM wParam, LPAR
                 } else if (cmd == IDM_EXIT) {
                     DestroyWindow(hWnd);
                 }
+                trim_memory();
             } else if (LOWORD(lParam) == NIN_SELECT || LOWORD(lParam) == NIN_KEYSELECT) {
                 // Left click (or Enter / Space on the icon) opens Settings
-                SettingsUI::show(GetModuleHandle(NULL));
+                open_settings_window();
             }
             break;
 
@@ -392,6 +413,7 @@ int TrayApplication::run(HINSTANCE hInstance) {
     wcscpy_s(g_nid.szTip, L"NewPilot Copilot Key Remapper");
 
     add_tray_icon_or_retry(g_hTrayWnd);
+    trim_memory();
 
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
