@@ -304,10 +304,12 @@ static LRESULT CALLBACK TrayWndProc(HWND hWnd, UINT message, WPARAM wParam, LPAR
     switch (message) {
         case WM_TRAYICON:
             // NOTIFYICON_VERSION_4: the event is in LOWORD(lParam). WM_CONTEXTMENU covers
-            // both right-click and the keyboard (Shift+F10 / menu key); its anchor point is
-            // in wParam.
+            // both right-click and the keyboard (Shift+F10 / menu key).
             if (LOWORD(lParam) == WM_CONTEXTMENU) {
-                POINT pt = { GET_X_LPARAM(wParam), GET_Y_LPARAM(wParam) };
+                // Not the anchor in wParam: that is in physical pixels, while this DPI-scaled
+                // process works in scaled ones, so the menu would open away from the icon.
+                POINT pt;
+                GetCursorPos(&pt);
                 HMENU hMenu = CreatePopupMenu();
                 AppendMenuW(hMenu, MF_STRING, IDM_SETTINGS, L"Settings...");
                 AppendMenuW(hMenu, MF_STRING, IDM_RUN_ACTION, L"Run Action");
