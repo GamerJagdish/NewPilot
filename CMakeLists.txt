@@ -24,8 +24,9 @@ add_executable(NewPilot WIN32
 
 if (MSVC)
     set_property(TARGET NewPilot PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-    target_compile_options(NewPilot PRIVATE /O2 /GL /Gw /Gy)
-    target_link_options(NewPilot PRIVATE /LTCG /OPT:REF /OPT:ICF /SUBSYSTEM:WINDOWS)
+    # Size/speed optimizations for Release only (/O2 and /GL don't work with Debug's /RTC1 and /ZI)
+    target_compile_options(NewPilot PRIVATE "$<$<CONFIG:Release>:/O2;/GL;/Gw;/Gy>")
+    target_link_options(NewPilot PRIVATE "$<$<CONFIG:Release>:/LTCG;/OPT:REF;/OPT:ICF>")
 endif()
 
 target_link_libraries(NewPilot PRIVATE
