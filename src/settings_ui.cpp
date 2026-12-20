@@ -61,6 +61,7 @@ static void apply_dark_mode(HWND hWnd) {
 #define IDC_BTN_OPEN_WIN_SETTINGS 2017
 
 #define IDT_SAVED_FEEDBACK    1001
+#define WM_APP_LOAD_APPS      (WM_APP + 1)
 
 static AppConfig g_config;
 static std::vector<AppInfo> g_installed_apps;
@@ -111,6 +112,31 @@ static void update_control_visibility(HWND hWnd) {
     ShowWindow(GetDlgItem(hWnd, IDC_COMBO_PRESET), (sel == 3) ? SW_SHOW : SW_HIDE);
 }
 
+static bool g_apps_loaded = false;
+
+// Fills the app picker the first time it is needed.
+static void load_app_list_once(HWND hWnd) {
+    if (g_apps_loaded) return;
+    g_apps_loaded = true;
+    HCURSOR old_cursor = SetCursor(LoadCursor(NULL, IDC_WAIT));
+
+    HWND hAppCombo = GetDlgItem(hWnd, IDC_COMBO_APP_PICKER);
+    SendMessageW(hAppCombo, CB_RESETCONTENT, 0, 0);
+    g_installed_apps = AppEnumerator::get_installed_apps();
+    int sel_app_idx = 0;
+    for (size_t i = 0; i < g_installed_apps.size(); ++i) {
+        SendMessageW(hAppCombo, CB_ADDSTRING, 0, (LPARAM)g_installed_apps[i].display_name.c_str());
+        if (g_config.tap_action.kind == ActionKind::ShellApp && g_installed_apps[i].aumid == g_config.tap_action.aumid) {
+            sel_app_idx = (int)i;
+        }
+    }
+    if (!g_installed_apps.empty()) {
+        SendMessageW(hAppCombo, CB_SETCURSEL, sel_app_idx, 0);
+    }
+
+    SetCursor(old_cursor);
+}
+
 static void populate_dialog_data(HWND hWnd) {
     g_config = AppConfig::load();
 
@@ -130,19 +156,10 @@ static void populate_dialog_data(HWND hWnd) {
     else if (g_config.tap_action.kind == ActionKind::None) kind_idx = 4;
     SendMessageW(hKindCombo, CB_SETCURSEL, kind_idx, 0);
 
-    // Populate Apps Combo
-    HWND hAppCombo = GetDlgItem(hWnd, IDC_COMBO_APP_PICKER);
-    SendMessageW(hAppCombo, CB_RESETCONTENT, 0, 0);
-    g_installed_apps = AppEnumerator::get_installed_apps();
-    int sel_app_idx = 0;
-    for (size_t i = 0; i < g_installed_apps.size(); ++i) {
-        SendMessageW(hAppCombo, CB_ADDSTRING, 0, (LPARAM)g_installed_apps[i].display_name.c_str());
-        if (g_config.tap_action.kind == ActionKind::ShellApp && g_installed_apps[i].aumid == g_config.tap_action.aumid) {
-            sel_app_idx = (int)i;
-        }
-    }
-    if (!g_installed_apps.empty()) {
-        SendMessageW(hAppCombo, CB_SETCURSEL, sel_app_idx, 0);
+    // The installed-apps list takes about a second to build, so it is only loaded
+    // when needed (see load_app_list_once), after the window is already showing.
+    if (g_config.tap_action.kind == ActionKind::ShellApp) {
+        PostMessageW(hWnd, WM_APP_LOAD_APPS, 0, 0);
     }
 
     // Custom Path & Args
@@ -188,6 +205,7 @@ static KeyAction build_action_from_ui(HWND hWnd) {
     if (kind_idx == 0) {
         action.kind = ActionKind::MenuKey;
     } else if (kind_idx == 1) {
+        load_app_list_once(hWnd);
         action.kind = ActionKind::ShellApp;
         int app_idx = (int)SendMessageW(GetDlgItem(hWnd, IDC_COMBO_APP_PICKER), CB_GETCURSEL, 0, 0);
         if (app_idx >= 0 && app_idx < (int)g_installed_apps.size()) {
@@ -304,6 +322,9 @@ static LRESULT CALLBACK SettingsWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPAR
             else if (id == IDCANCEL) id = IDC_BTN_CLOSE;
 
             if (id == IDC_COMBO_ACTION_KIND && code == CBN_SELCHANGE) {
+                if (SendMessageW(GetDlgItem(hWnd, IDC_COMBO_ACTION_KIND), CB_GETCURSEL, 0, 0) == 1) {
+                    load_app_list_once(hWnd);
+                }
                 update_control_visibility(hWnd);
             } else if (id == IDC_BTN_BROWSE) {
                 wchar_t file_buf[MAX_PATH] = {};
@@ -366,6 +387,10 @@ static LRESULT CALLBACK SettingsWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPAR
             }
             break;
         }
+
+        case WM_APP_LOAD_APPS:
+            load_app_list_once(hWnd);
+            break;
 
         case WM_TIMER: {
             if (wParam == IDT_SAVED_FEEDBACK) {
