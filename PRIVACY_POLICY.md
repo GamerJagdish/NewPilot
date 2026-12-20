@@ -8,7 +8,7 @@
 NewPilot does **not** collect, store, transmit, or share any personal data, usage metrics, telemetry, or diagnostic information.
 
 ### 2. Local Configuration Storage
-All application preferences (such as your chosen key action, path, or hotkey preset) are saved strictly on your local device at `%LOCALAPPDATA%\NewPilot\config.json`. No configuration data is ever uploaded to external servers or third parties.
+All application preferences (such as your chosen key action, path, or hotkey preset) are saved only on your device, in NewPilot's own app data folder (`config.json`). No configuration data is ever uploaded to external servers or third parties.
 
 ### 3. Network Access
 NewPilot functions completely offline. The application makes zero network requests, tracking calls, or internet connections.
