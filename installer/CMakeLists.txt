@@ -13,6 +13,9 @@ add_executable(NewPilotSetup WIN32
     src/installer.manifest
 )
 
+include(../packaging/version.cmake)
+target_include_directories(NewPilotSetup PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+
 set_target_properties(NewPilotSetup PROPERTIES
     OUTPUT_NAME "NewPilot-Setup"
 )

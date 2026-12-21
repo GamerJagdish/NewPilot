@@ -22,6 +22,9 @@ add_executable(NewPilot WIN32
     src/resources.rc
 )
 
+include(packaging/version.cmake)
+target_include_directories(NewPilot PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+
 if (MSVC)
     set_property(TARGET NewPilot PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     # Size/speed optimizations for Release only (/O2 and /GL don't work with Debug's /RTC1 and /ZI)

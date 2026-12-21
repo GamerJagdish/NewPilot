@@ -2,3 +2,7 @@
 #include <windows.h>
 
 IDI_APP_ICON ICON "..\\packaging\\resources\\app.ico"
+
+#define NP_DESCRIPTION "NewPilot"
+#define NP_FILENAME "NewPilot.exe"
+#include "../packaging/version_info.rc"
