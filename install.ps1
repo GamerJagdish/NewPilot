@@ -163,8 +163,7 @@ try {
 } catch {
     if (-not $existingPkg) { throw }
     Write-Host "In-place update was refused ($($_.Exception.Message.Split([Environment]::NewLine)[0])). Reinstalling..." -ForegroundColor Yellow
-    # Back up config.json outside the package (removing the package deletes its data,
-    # and the app only reads its own LocalCache copy) before reinstalling.
+    # Back up config.json first: removing the package deletes its data folder.
     $cfgFile = Join-Path $env:LOCALAPPDATA ("Packages\" + $existingPkg.PackageFamilyName + "\LocalCache\Local\NewPilot\config.json")
     if (Test-Path -LiteralPath $cfgFile) { Copy-Item -LiteralPath $cfgFile -Destination $backupFile -Force }
     $existingPkg | Remove-AppxPackage

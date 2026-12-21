@@ -305,8 +305,7 @@ try {
 } catch {
     $existing = Get-AppxPackage -Name 'NewPilot'
     if (-not $existing) { throw }
-    # Back up config.json outside the package (removing the package deletes its data,
-    # and the app only reads its own LocalCache copy) before reinstalling.
+    # Back up config.json first: removing the package deletes its data folder.
     $cfgFile = Join-Path $env:LOCALAPPDATA ('Packages\' + $existing.PackageFamilyName + '\LocalCache\Local\NewPilot\config.json')
     if (Test-Path -LiteralPath $cfgFile) { Copy-Item -LiteralPath $cfgFile -Destination $backupFile -Force }
     Remove-AppxPackage -Package $existing.PackageFullName
