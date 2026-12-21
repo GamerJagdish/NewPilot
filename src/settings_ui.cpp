@@ -112,6 +112,13 @@ static void update_control_visibility(HWND hWnd) {
     ShowWindow(GetDlgItem(hWnd, IDC_COMBO_PRESET), (sel == 3) ? SW_SHOW : SW_HIDE);
 }
 
+// Auto-start only exists to show the tray icon, so without the icon it is turned off and greyed out.
+static void update_auto_start_checkbox(HWND hWnd) {
+    bool show_tray = (SendMessageW(GetDlgItem(hWnd, IDC_CHK_SHOW_TRAY), BM_GETCHECK, 0, 0) == BST_CHECKED);
+    if (!show_tray) SendMessageW(GetDlgItem(hWnd, IDC_CHK_AUTO_START), BM_SETCHECK, BST_UNCHECKED, 0);
+    EnableWindow(GetDlgItem(hWnd, IDC_CHK_AUTO_START), show_tray);
+}
+
 static bool g_apps_loaded = false;
 
 // Fills the app picker the first time it is needed.
@@ -181,10 +188,13 @@ static void populate_dialog_data(HWND hWnd) {
     SendMessageW(hPresetCombo, CB_SETCURSEL, sel_preset_idx, 0);
 
     // Tray options
-    SendMessageW(GetDlgItem(hWnd, IDC_CHK_SHOW_TRAY), BM_SETCHECK, g_config.show_tray_icon ? BST_CHECKED : BST_UNCHECKED, 0);
     TrayApplication::migrate_legacy_startup_link();
     bool startup_active = TrayApplication::is_startup_enabled();
+    // With auto-start on, the tray icon does show at sign-in, whatever the config says
+    bool show_tray = g_config.show_tray_icon || startup_active;
+    SendMessageW(GetDlgItem(hWnd, IDC_CHK_SHOW_TRAY), BM_SETCHECK, show_tray ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(GetDlgItem(hWnd, IDC_CHK_AUTO_START), BM_SETCHECK, startup_active ? BST_CHECKED : BST_UNCHECKED, 0);
+    update_auto_start_checkbox(hWnd);
 
     update_control_visibility(hWnd);
 }
@@ -326,6 +336,8 @@ static LRESULT CALLBACK SettingsWndProc(HWND hWnd, UINT msg, WPARAM wParam, LPAR
                     load_app_list_once(hWnd);
                 }
                 update_control_visibility(hWnd);
+            } else if (id == IDC_CHK_SHOW_TRAY) {
+                update_auto_start_checkbox(hWnd);
             } else if (id == IDC_BTN_BROWSE) {
                 wchar_t file_buf[MAX_PATH] = {};
                 OPENFILENAMEW ofn = { sizeof(ofn) };
