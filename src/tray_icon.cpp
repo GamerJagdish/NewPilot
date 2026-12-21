@@ -192,9 +192,20 @@ bool TrayApplication::is_startup_enabled() {
     return !link_path.empty() && GetFileAttributesW(link_path.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
+static const wchar_t* kStartupApprovedKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\StartupFolder";
+
+// Did the user turn the Startup-folder shortcut off in Task Manager / Settings?
+// Windows records that as an odd first byte (3 = off, 2 = on); no value means on.
+static bool is_startup_link_disabled_by_user() {
+    BYTE data[12] = {};
+    DWORD size = sizeof(data);
+    return RegGetValueW(HKEY_CURRENT_USER, kStartupApprovedKey, L"NewPilot.lnk", RRF_RT_REG_BINARY, NULL, data, &size) == ERROR_SUCCESS &&
+           size > 0 && (data[0] & 1) != 0;
+}
+
 static void clear_startup_approved_override() {
     HKEY hKey;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\StartupFolder", 0, KEY_SET_VALUE, &hKey) == ERROR_SUCCESS) {
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kStartupApprovedKey, 0, KEY_SET_VALUE, &hKey) == ERROR_SUCCESS) {
         RegDeleteValueW(hKey, L"NewPilot.lnk");
         RegCloseKey(hKey);
     }
@@ -230,8 +241,9 @@ void TrayApplication::migrate_legacy_startup_link() {
     if (get_package_family_name().empty()) return;
     std::wstring link_path = get_startup_link_path();
     if (link_path.empty() || GetFileAttributesW(link_path.c_str()) == INVALID_FILE_ATTRIBUTES) return;
-    // Only drop the shortcut once the task is really on, so auto-start is never lost
-    if (is_enabled_state(startup_task_op(StartupTaskOp::Enable))) {
+    // Turned off by the user: keep it off, and just remove the unused shortcut.
+    // Otherwise only drop the shortcut once the task is really on, so auto-start is never lost.
+    if (is_startup_link_disabled_by_user() || is_enabled_state(startup_task_op(StartupTaskOp::Enable))) {
         DeleteFileW(link_path.c_str());
     }
 }
