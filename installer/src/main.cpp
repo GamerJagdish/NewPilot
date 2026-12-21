@@ -278,7 +278,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
         return 1;
     }
 
-    // 4. Terminate any running instances
+    // 4. Terminate any running instances (the tray icon is started again after the update)
+    bool trayWasRunning = FindWindowW(L"NewPilotTrayClass", NULL) != NULL;
     TerminateRunningNewPilot();
 
     // 5. Build and execute installation script.
@@ -286,6 +287,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
     // PowerShell child) instead of being pasted into the script text, so paths
     // containing quotes (e.g. a user folder like C:\Users\D'Souza) work.
     SetEnvironmentVariableW(L"NEWPILOT_MSIX_PATH", msixFile.c_str());
+    SetEnvironmentVariableW(L"NEWPILOT_RESTART_TRAY", trayWasRunning ? L"1" : NULL);
 
     //
     // Install as an in-place update: Add-AppxPackage over an existing install keeps
@@ -323,6 +325,7 @@ if ($pkg -and (Test-Path -LiteralPath $backupFile)) {
 )PS"
         L"$pkg = Get-AppxPackage -Name 'NewPilot'\n"
         L"if ($pkg) {\n"
+        L"    if ($env:NEWPILOT_RESTART_TRAY) { Start-Process (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('shell:AppsFolder\\' + $pkg.PackageFamilyName + '!Tray') -ErrorAction SilentlyContinue }\n"
         L"    $aumid = 'shell:AppsFolder\\' + $pkg.PackageFamilyName + '!Settings'\n"
         L"    Start-Process (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList $aumid -ErrorAction SilentlyContinue\n"
         L"}\n";

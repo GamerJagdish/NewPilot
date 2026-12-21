@@ -138,6 +138,8 @@ if ($cerPath -and (Test-Path $cerPath)) {
 # 4. Stop Running Instances & Detect Old Package
 # -------------------------------------------------------------
 Write-Host "`n[2/3] Checking previous installation..." -ForegroundColor Cyan
+# The tray icon has no visible window; remember if it was running so it can be started again after the update
+$trayWasRunning = [bool](Get-Process -Name NewPilot -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -eq 0 })
 Stop-Process -Name NewPilot -Force -ErrorAction SilentlyContinue
 
 $existingPkg = Get-AppxPackage -Name "NewPilot"
@@ -186,6 +188,9 @@ Write-Host "=======================================================" -Foreground
 
 $pkg = Get-AppxPackage -Name "NewPilot"
 if ($pkg) {
+    if ($trayWasRunning) {
+        Start-Process (Join-Path $env:WINDIR "explorer.exe") -ArgumentList ("shell:AppsFolder\" + $pkg.PackageFamilyName + "!Tray") -ErrorAction SilentlyContinue
+    }
     Write-Host "`nOpening NewPilot Settings window..." -ForegroundColor Cyan
     Start-Sleep -Seconds 1
     $aumid = "shell:AppsFolder\" + $pkg.PackageFamilyName + "!Settings"
